@@ -41,7 +41,7 @@ export default function App() {
   return (
     <div style={{ padding: '20px', fontFamily: 'Arial, sans-serif', maxWidth: '900px', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-        <h1 style={{ fontSize: '26px', margin: 0 }}>Personal Budgeting & Expense Tracker</h1>
+        <h1 style={{ fontSize: '26px', margin: 0 }}>Budgeting & Expense Tracker</h1>
         <button onClick={handleLogout} style={{ padding: '8px 12px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
           Logout
         </button>
@@ -67,7 +67,7 @@ export default function App() {
         <p>Loading dashboard data...</p>
       )}
 
-      <Transactions />
+      <Transactions onChange={fetchDashboard} />
       <Budgets />
       <Reports />
     </div>
