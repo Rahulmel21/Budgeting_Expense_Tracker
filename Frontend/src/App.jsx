@@ -520,7 +520,7 @@ export default function App() {
                   </button>
                 </div>
 
-                <section className="panel">
+                <section className="panel spending-panel">
                   <h3>{text.comparison}</h3>
                   <p>
                     {isCurrentMonth ? text.monthToDate : text.fullMonth} ·{' '}
@@ -535,7 +535,7 @@ export default function App() {
                 </section>
                 
                 {isCurrentMonth && (
-                  <section className="panel">
+                  <section className="panel spending-panel">
                     <h3>Spending forecast</h3>
 
                     {dashboard.expenses === 0 ? (
