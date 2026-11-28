@@ -169,7 +169,59 @@ function summariseMonth(transactions, month, lastDay = 31) {
     spending: [...categories.entries()].sort((first, second) => second[1] - first[1]),
   };
 }
+const chartColours = [
+  '#60a5fa', '#34d399', '#fbbf24', '#f472b6', '#a78bfa',
+  '#fb923c', '#22d3ee', '#f87171', '#a3e635',
+];
 
+function CategoryChart({ categories, total, money }) {
+  let end = 0;
+
+  const segments = categories.map(([name, amount], index) => {
+    const start = end;
+    end += (amount / total) * 100;
+
+    return {
+      name,
+      amount,
+      colour: chartColours[index % chartColours.length],
+      start,
+      end,
+    };
+  });
+
+  const gradient = segments
+    .map(({ colour, start, end }) => `${colour} ${start}% ${end}%`)
+    .join(', ');
+
+  return (
+    <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div
+        aria-hidden="true"
+        style={{
+          width: '160px',
+          aspectRatio: '1',
+          borderRadius: '50%',
+          background: `conic-gradient(${gradient})`,
+          display: 'grid',
+          placeItems: 'center',
+        }}
+      >
+        <div style={{ width: '62%', aspectRatio: '1', borderRadius: '50%', background: 'var(--surface)' }} />
+      </div>
+
+      <ul style={{ flex: '1 1 240px', listStyle: 'none', padding: 0, margin: 0 }}>
+        {segments.map(({ name, amount, colour }) => (
+          <li key={name} style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '6px' }}>
+            <span aria-hidden="true" style={{ width: '10px', height: '10px', borderRadius: '50%', background: colour }} />
+            <span style={{ flex: 1, textTransform: 'capitalize' }}>{name}</span>
+            <strong>{money.format(amount / 100)}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(
     () => Boolean(localStorage.getItem('token'))
@@ -322,6 +374,15 @@ export default function App() {
         };
       })
     : [];
+  
+  const daysInMonth = new Date(
+    today.getFullYear(),
+    today.getMonth() + 1,
+    0
+  ).getDate();
+
+  const dailySpending = (dashboard?.expenses ?? 0) / 100 / today.getDate();
+  const projectedSpending = dailySpending * daysInMonth;
 
   const chartMax = Math.max(1, ...trend.map(month => month.expenses));
 
@@ -472,33 +533,87 @@ export default function App() {
                       : `${money.format(Math.abs(difference) / 100)} ${difference > 0 ? text.more : text.less}`}
                   </p>
                 </section>
+                
+                {isCurrentMonth && (
+                  <section className="panel">
+                    <h3>Spending forecast</h3>
+
+                    {dashboard.expenses === 0 ? (
+                      <p>No spending recorded this month yet.</p>
+                    ) : (
+                      <>
+                        <p>
+                          Projected total this month:{' '}
+                          <strong>{money.format(projectedSpending)}</strong>
+                        </p>
+                        <p>
+                          Based on an average of{' '}
+                          <strong>{money.format(dailySpending)}</strong> per
+                          calendar day so far.
+                        </p>
+                        <p>Estimate assumes you keep spending at the same rate.</p>
+                      </>
+                    )}
+                  </section>
+                )}
 
                 <section className="panel spending-panel">
                   <h3>{text.spending}</h3>
-                  {dashboard.spending.length === 0 && <p>{text.empty}</p>}
-
-                  {dashboard.spending.map(([category, amount]) => {
-                    const name = category.charAt(0).toUpperCase() + category.slice(1);
-
-                    return (
-                      <label className="chart-row" key={category}>
-                        <span>{name}</span>
-                        <strong>{money.format(amount / 100)}</strong>
-                        <meter min={0} max={dashboard.spending[0][1] || 1} value={amount} />
-                      </label>
-                    );
-                  })}
+                  {dashboard.expenses > 0 ? (
+                    <CategoryChart
+                      categories={dashboard.spending}
+                      total={dashboard.expenses}
+                      money={money}
+                    />
+                  ) : (
+                    <p>{text.empty}</p>
+                  )}
                 </section>
 
                 <section className="panel spending-panel">
                   <h3>{text.trend}</h3>
-                  {trend.map(month => (
-                    <label className="chart-row" key={month.key}>
-                      <span>{month.label}</span>
-                      <strong>{money.format(month.expenses / 100)}</strong>
-                      <meter min={0} max={chartMax} value={month.expenses} />
-                    </label>
-                  ))}
+
+                  <div style={{ overflowX: 'auto' }}>
+                    <ul
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(12, minmax(68px, 1fr))',
+                        gap: '8px',
+                        padding: 0,
+                        margin: 0,
+                        listStyle: 'none',
+                        textAlign: 'center',
+                      }}
+                    >
+                      {trend.map(month => (
+                        <li key={month.key}>
+                          <div
+                            aria-hidden="true"
+                            style={{
+                              height: '140px',
+                              display: 'flex',
+                              alignItems: 'end',
+                              justifyContent: 'center',
+                              borderBottom: '1px solid var(--border)',
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: '58%',
+                                height: `${(month.expenses / chartMax) * 100}%`,
+                                background: 'var(--accent)',
+                                borderRadius: '5px 5px 0 0',
+                              }}
+                            />
+                          </div>
+                          <div style={{ fontSize: '0.8rem', marginTop: '6px' }}>{month.label}</div>
+                          <div style={{ fontSize: '0.75rem', overflowWrap: 'anywhere' }}>
+                            {money.format(month.expenses / 100)}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </section>
               </>
             ) : (
