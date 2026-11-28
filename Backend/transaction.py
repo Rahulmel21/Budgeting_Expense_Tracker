@@ -44,35 +44,26 @@ def validate_transaction(amount, transaction_type, category,
 # FUNCTION 2: Add Transaction
 # --------------------------------------------------
 
-def create_transaction(user_id, amount, transaction_type,
-                       category, date, payment_method, notes=""):
-
-    # Validate transaction information
+def create_transaction(
+    user_id, amount, transaction_type, category, date, payment_method,
+    notes="", *, currency="GBP", original_amount=None,
+):
     valid, message = validate_transaction(
-        amount, transaction_type, category,
-        date, payment_method, notes
+        amount, transaction_type, category, date, payment_method, notes
     )
 
-    # Stop if validation fails
     if not valid:
         return False, message
 
-    # Save transaction in the database
     transaction_id = add_transaction(
-        user_id, amount, transaction_type,
-        category, date, payment_method, notes
+        user_id, amount, transaction_type, category, date,
+        payment_method, notes, currency, original_amount,
     )
 
-    # Return the result
-    if transaction_id is not None:
-        return True, "Transaction added successfully."
+    if transaction_id is None:
+        return False, "Could not add transaction."
 
-    return False, "Could not add transaction."
-
-
-# --------------------------------------------------
-# FUNCTION 3: View All Transactions
-# --------------------------------------------------
+    return True, "Transaction added successfully."
 
 def view_transactions(user_id):
 

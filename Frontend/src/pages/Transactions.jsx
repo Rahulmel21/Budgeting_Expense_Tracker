@@ -12,6 +12,7 @@ const suggestedAmounts = [5, 10, 20, 25, 50, 100];
 
 const emptyForm = {
   amount: '',
+  currency: 'GBP',
   transaction_type: 'expense',
   category: '',
   date: '',
@@ -155,7 +156,7 @@ export default function Transactions({
       {view === 'add' ? (
         <form className="transaction-form" onSubmit={addTransaction}>
           <label>
-            Amount ({money.resolvedOptions().currency})
+            Amount
             <input
               name="amount"
               type="number"
@@ -166,6 +167,16 @@ export default function Transactions({
               onChange={updateField}
               required
             />
+          </label>
+
+          <label>
+            Transaction currency
+            <select name="currency" value={form.currency} onChange={updateField}>
+              <option value="GBP">GBP — British pound</option>
+              <option value="USD">USD — US dollar</option>
+              <option value="EUR">EUR — Euro</option>
+              <option value="CHF">CHF — Swiss franc</option>
+            </select>
           </label>
 
           <label>
@@ -274,7 +285,13 @@ export default function Transactions({
                       <td>{transaction.date}</td>
                       <td>{transaction.category}</td>
                       <td>{transaction.transactionType === 'income' ? 'Income' : 'Expense'}</td>
-                      <td>{money.format(transaction.amount)}</td>
+                      <td>
+                        {new Intl.NumberFormat('en-GB', {
+                          style: 'currency',
+                          currency: transaction.currency ?? 'GBP',
+                          currencyDisplay: 'code',
+                        }).format(transaction.originalAmount ?? transaction.amount)}
+                      </td>
                       <td>{transaction.paymentMethod}</td>
                       <td>
                         <button

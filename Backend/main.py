@@ -5,6 +5,18 @@ from pydantic import BaseModel
 from typing import Optional
 import os
 
+import json
+import os
+from decimal import Decimal, ROUND_HALF_UP
+from math import isfinite
+from threading import Lock
+from time import time
+from typing import Literal
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+from database import init_db
+
 from database import get_total_income, get_total_expenses, get_balance
 from authentication import register_user, login_user
 from transaction import create_transaction, view_transactions, remove_transaction
@@ -12,6 +24,9 @@ from budgeting import create_budget, edit_budget, view_budgets, check_budget_sta
 from reports import calculate_report_summary, export_transactions_to_csv, export_summary_to_csv
 
 app = FastAPI()
+@app.on_event("startup")
+def prepare_database():
+    init_db()
 
 # Allow React frontend to communicate with FastAPI
 app.add_middleware(
@@ -33,6 +48,7 @@ class LoginRequest(BaseModel):
 
 class TransactionRequest(BaseModel):
     amount: float
+    currency: Literal["GBP", "USD", "EUR", "CHF"] = "GBP"
     transaction_type: str
     category: str
     date: str
@@ -85,16 +101,111 @@ def api_get_transactions(authorization: Optional[str] = Header(None)):
     user_id = get_current_user_id(authorization)
     return view_transactions(user_id)
 
+rate_lock = Lock()
+cached_rates = None
+next_rate_attempt = 0
+
+
+def get_exchange_rates():
+    global cached_rates, next_rate_attempt
+
+    with rate_lock:
+        now = time()
+
+        if now >= next_rate_attempt:
+            app_id = os.getenv("OPEN_EXCHANGE_RATES_APP_ID", "").strip()
+
+            if app_id:
+                query = urlencode({
+                    "app_id": app_id,
+                    "symbols": "GBP,EUR,CHF",
+                })
+
+                try:
+                    url = "https://openexchangerates.org/api/latest.json?" + query
+
+                    with urlopen(url, timeout=5) as response:
+                        result = json.load(response)
+
+                    usd_rates = {
+                        "USD": 1.0,
+                        "GBP": float(result["rates"]["GBP"]),
+                        "EUR": float(result["rates"]["EUR"]),
+                        "CHF": float(result["rates"]["CHF"]),
+                    }
+
+                    if result["base"] != "USD" or not all(
+                        isfinite(rate) and rate > 0 for rate in usd_rates.values()
+                    ):
+                        raise ValueError("Invalid exchange rates")
+
+                    cached_rates = {
+                        "timestamp": int(result["timestamp"]),
+                        "rates": {
+                            code: rate / usd_rates["GBP"]
+                            for code, rate in usd_rates.items()
+                        },
+                    }
+                    next_rate_attempt = now + 3600
+                except (OSError, ValueError, KeyError, TypeError):
+                    next_rate_attempt = now + 120
+
+        if cached_rates is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Exchange rates are unavailable.",
+            )
+
+        return {
+            **cached_rates,
+            "stale": now - cached_rates["timestamp"] > 7200,
+        }
+
+
+@app.get("/exchange-rates")
+def api_exchange_rates(authorization: Optional[str] = Header(None)):
+    get_current_user_id(authorization)
+    return get_exchange_rates()
+
+
 @app.post("/transactions")
-def api_add_transaction(data: TransactionRequest, authorization: Optional[str] = Header(None)):
+def api_add_transaction(
+    data: TransactionRequest,
+    authorization: Optional[str] = Header(None),
+):
     user_id = get_current_user_id(authorization)
-    success, msg = create_transaction(
-        user_id, data.amount, data.transaction_type,
-        data.category, data.date, data.payment_method, data.notes
+
+    if not isfinite(data.amount) or data.amount <= 0:
+        raise HTTPException(status_code=400, detail="Amount must be greater than zero.")
+
+    pounds = data.amount
+
+    if data.currency != "GBP":
+        quote = get_exchange_rates()
+
+        if quote["stale"]:
+            raise HTTPException(
+                status_code=503,
+                detail="A current rate is needed to save this transaction.",
+            )
+
+        rate = Decimal(str(quote["rates"][data.currency]))
+        pounds = float(
+            (Decimal(str(data.amount)) / rate).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        )
+
+    success, message = create_transaction(
+        user_id, pounds, data.transaction_type, data.category,
+        data.date, data.payment_method, data.notes,
+        currency=data.currency, original_amount=data.amount,
     )
+
     if not success:
-        raise HTTPException(status_code=400, detail=msg)
-    return {"message": msg}
+        raise HTTPException(status_code=400, detail=message)
+
+    return {"message": message}
 
 @app.put("/budgets/{budget_id}")
 def api_edit_budget(

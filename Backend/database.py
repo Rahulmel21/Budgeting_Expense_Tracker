@@ -46,7 +46,19 @@ def init_db():
             FOREIGN KEY (userID) REFERENCES users (userID)
         )
     """)
-   
+    columns = {
+        row[1] for row in cursor.execute("PRAGMA table_info(transactions)")
+    }
+
+    if "currency" not in columns:
+        cursor.execute(
+            "ALTER TABLE transactions ADD COLUMN currency TEXT NOT NULL DEFAULT 'GBP'"
+        )
+
+    if "originalAmount" not in columns:
+        cursor.execute(
+            "ALTER TABLE transactions ADD COLUMN originalAmount REAL"
+        )
     conn.commit()
     conn.close()
 
@@ -85,23 +97,32 @@ def get_user_by_id(user_id):
     return dict(user) if user else None
 
 
-def add_transaction(user_id, amount, transaction_type, category, date, payment_method, notes):
+def add_transaction(
+    user_id, amount, transaction_type, category, date, payment_method, notes,
+    currency="GBP", original_amount=None,
+):
+    conn = get_db_connection()
+
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute(
+        cursor = conn.execute(
             """
-            INSERT INTO transactions (userID, amount, transactionType, category, date, paymentMethod, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO transactions (
+                userID, amount, transactionType, category, date,
+                paymentMethod, notes, currency, originalAmount
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (user_id, amount, transaction_type, category, date, payment_method, notes),
+            (
+                user_id, amount, transaction_type, category, date,
+                payment_method, notes, currency, original_amount,
+            ),
         )
         conn.commit()
-        last_id = cursor.lastrowid
-        conn.close()
-        return last_id
+        return cursor.lastrowid
     except sqlite3.Error:
         return None
+    finally:
+        conn.close()
 
 
 def get_transactions(user_id):
