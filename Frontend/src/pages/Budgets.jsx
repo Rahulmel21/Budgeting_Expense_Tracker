@@ -1,164 +1,195 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../api/client';
+import { expenseCategories } from './Transactions';
 
-export default function Budgets() {
+const defaultMoney = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+});
+
+export default function Budgets({ money = defaultMoney }) {
   const [budgets, setBudgets] = useState([]);
   const [category, setCategory] = useState('');
-  const [budgetLimit, setBudgetLimit] = useState('');
-  const [warningThreshold, setWarningThreshold] = useState(80);
+  const [limit, setLimit] = useState('');
+  const [threshold, setThreshold] = useState(80);
+  const [warningEdits, setWarningEdits] = useState({});
+  const [customCategories, setCustomCategories] = useState([]);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [message, setMessage] = useState('');
+
+  const categories = [...new Set([...expenseCategories, ...customCategories])];
+
+  async function loadBudgets() {
+    try {
+      const { data } = await api.get('/budgets');
+      const withStatus = await Promise.all(data.map(async budget => {
+        try {
+          const { data: result } = await api.get(`/budgets/${budget.budgetID}/status`);
+          return { ...budget, status: result.budget_status, message: result.message };
+        } catch {
+          return { ...budget, status: null, message: 'Could not load spending.' };
+        }
+      }));
+      setBudgets(withStatus);
+    } catch {
+      setError('Could not load budgets.');
+    }
+  }
 
   useEffect(() => {
-    fetchBudgets();
+    loadBudgets();
+
+    api.get('/transactions')
+      .then(({ data }) => {
+        setCustomCategories(
+          data.filter(row => row.transactionType === 'expense').map(row => row.category)
+        );
+      })
+      .catch(() => {});
   }, []);
 
-  const fetchBudgets = async () => {
-    try {
-      const response = await api.get('/budgets');
-      // For each budget, fetch its live spending status
-      const budgetsWithStatus = await Promise.all(
-        response.data.map(async (b) => {
-          try {
-            const statusRes = await api.get(`/budgets/${b.budgetID}/status`);
-            return { ...b, statusData: statusRes.data.budget_status, message: statusRes.data.message };
-          } catch {
-            return { ...b, statusData: null, message: 'Unable to load status' };
-          }
-        })
-      );
-      setBudgets(budgetsWithStatus);
-    } catch (err) {
-      console.error('Failed to load budgets', err);
-    }
-  };
-
-  const handleAddBudget = async (e) => {
-    e.preventDefault();
+  async function saveBudget(event, budget) {
+    event.preventDefault();
     setError('');
-    setSuccess('');
+    setMessage('');
 
     try {
-      await api.post('/budgets', {
-        category,
-        budget_limit: parseFloat(budgetLimit),
-        warning_threshold: parseInt(warningThreshold, 10),
-      });
+      if (budget) {
+        const { budgetID, budgetLimit } = budget;
 
-      setSuccess('Budget created successfully!');
-      setCategory('');
-      setBudgetLimit('');
-      setWarningThreshold(80);
-      fetchBudgets();
-    } catch (err) {
-      const errorDetail = err.response?.data?.detail;
-      setError(typeof errorDetail === 'string' ? errorDetail : 'Failed to create budget.');
+        await api.put(`/budgets/${budgetID}`, {
+          category: budget.category,
+          budget_limit: budgetLimit,
+          warning_threshold: Number(warningEdits[budgetID] ?? budget.warningThreshold),
+        });
+
+        setWarningEdits(previous => {
+          const next = { ...previous };
+          delete next[budgetID];
+          return next;
+        });
+        setMessage('Warning threshold updated.');
+      } else {
+        await api.post('/budgets', {
+          category: category.trim(),
+          budget_limit: Number(limit),
+          warning_threshold: Number(threshold),
+        });
+
+        setCustomCategories(previous => [...previous, category.trim()]);
+        setCategory('');
+        setLimit('');
+        setThreshold(80);
+        setMessage('Budget added.');
+      }
+
+      await loadBudgets();
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : 'Could not save the budget.');
     }
-  };
+  }
 
-  const handleDeleteBudget = async (id) => {
+  async function removeBudget(id) {
+    setError('');
+    setMessage('');
+
     try {
       await api.delete(`/budgets/${id}`);
-      fetchBudgets();
-    } catch (err) {
-      console.error('Failed to delete budget', err);
+      await loadBudgets();
+    } catch {
+      setError('Could not remove the budget.');
     }
-  };
+  }
 
   return (
-    <div style={{ marginTop: '30px', padding: '20px', border: '1px solid #ddd', borderRadius: '8px' }}>
-      <h3>Manage Budgets & Limits</h3>
+    <section className="panel">
+      <h2>Budgets</h2>
+      {error && <p className="negative" role="alert">{error}</p>}
+      {message && <p className="positive" role="status">{message}</p>}
 
-      {error && <div style={{ color: 'red', marginBottom: '10px' }}>{error}</div>}
-      {success && <div style={{ color: 'green', marginBottom: '10px' }}>{success}</div>}
-
-      <form onSubmit={handleAddBudget} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '15px', marginBottom: '30px' }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Category</label>
+      <form className="transaction-form" onSubmit={event => saveBudget(event)}>
+        <label>
+          Category
           <input
-            type="text"
+            list="budget-categories"
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            placeholder="e.g., Food, Entertainment"
+            onChange={event => setCategory(event.target.value)}
+            placeholder="Choose or type a category"
             required
-            style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
           />
-        </div>
+        </label>
+        <datalist id="budget-categories">
+          {categories.map(name => <option key={name} value={name} />)}
+        </datalist>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Budget Limit ($)</label>
-          <input
-            type="number"
-            step="0.01"
-            value={budgetLimit}
-            onChange={(e) => setBudgetLimit(e.target.value)}
-            required
-            style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
-          />
-        </div>
+        <label>
+          Monthly limit ({money.resolvedOptions().currency})
+          <input type="number" min="0.01" step="0.01" value={limit}
+            onChange={event => setLimit(event.target.value)} required />
+        </label>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Warning Threshold (%)</label>
-          <input
-            type="number"
-            min="1"
-            max="100"
-            value={warningThreshold}
-            onChange={(e) => setWarningThreshold(e.target.value)}
-            required
-            style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
-          />
-        </div>
+        <label>
+          Warn at (%)
+          <input type="number" min="1" max="100" step="1" value={threshold}
+            onChange={event => setThreshold(event.target.value)} required />
+        </label>
 
-        <button type="submit" style={{ gridColumn: 'span 3', padding: '10px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
-          Set Budget Limit
-        </button>
+        <button className="primary" type="submit">Add budget</button>
       </form>
 
-      <h4>Active Budgets & Spending Progress</h4>
-      <div style={{ display: 'grid', gap: '15px', marginTop: '10px' }}>
-        {budgets.length === 0 ? (
-          <p>No budgets configured yet.</p>
-        ) : (
-          budgets.map((b) => {
-            const pct = b.statusData?.percentage_used || 0;
-            const spent = b.statusData?.total_spending || 0;
-            const limit = b.budgetLimit;
-            const isExceeded = spent > limit;
-            const isWarning = pct >= b.warningThreshold && !isExceeded;
+      <h3 style={{ marginTop: '24px' }}>Spending this month</h3>
+      {budgets.length === 0 && <p>No budgets yet.</p>}
 
-            return (
-              <div key={b.budgetID} style={{ padding: '15px', border: '1px solid #ccc', borderRadius: '6px', background: '#fdfdfd' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <strong>{b.category}</strong>
-                  <span>Spent: ${spent} / Limit: ${limit}</span>
-                  <button onClick={() => handleDeleteBudget(b.budgetID)} style={{ background: '#dc3545', color: 'white', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer' }}>
-                    Remove
-                  </button>
-                </div>
+      {budgets.map(budget => (
+        <article
+          key={budget.budgetID}
+          className="panel"
+          style={{ background: 'var(--raised)', color: 'var(--text)' }}
+        >
+          <h3>{budget.category}</h3>
 
-                {/* Progress bar */}
-                <div style={{ background: '#e9ecef', borderRadius: '4px', height: '12px', width: '100%', overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      width: `${Math.min(pct, 100)}%`,
-                      background: isExceeded ? '#dc3545' : isWarning ? '#ffc107' : '#28a745',
-                      height: '100%'
-                    }}
-                  />
-                </div>
-               
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85em', marginTop: '5px', color: '#666' }}>
-                  <span>{pct}% used</span>
-                  <span style={{ fontWeight: 'bold', color: isExceeded ? '#dc3545' : isWarning ? '#856404' : '#28a745' }}>
-                    {b.message}
-                  </span>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
+          {budget.status && (
+            <>
+              <p>
+                {money.format(budget.status.total_spending)} spent of{' '}
+                {money.format(budget.budgetLimit)}
+              </p>
+              <progress
+                aria-label={`${budget.category} budget used`}
+                value={Math.min(100, budget.status.percentage_used)}
+                max={100}
+                style={{ width: '100%' }}
+              />
+            </>
+          )}
+
+          <p>{budget.message}</p>
+
+          <form className="history-filters" onSubmit={event => saveBudget(event, budget)}>
+            <label>
+              Warn at (%)
+              <input
+                type="number"
+                min="1"
+                max="100"
+                step="1"
+                value={warningEdits[budget.budgetID] ?? budget.warningThreshold}
+                onChange={event => {
+                  const value = event.target.value;
+                  setWarningEdits(previous => ({ ...previous, [budget.budgetID]: value }));
+                }}
+                required
+              />
+            </label>
+            <button type="submit" style={{ alignSelf: 'end' }}>Save warning</button>
+            <button type="button" style={{ alignSelf: 'end' }}
+              onClick={() => removeBudget(budget.budgetID)}>
+              Remove
+            </button>
+          </form>
+        </article>
+      ))}
+    </section>
   );
 }

@@ -1,154 +1,297 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../api/client';
 
-export default function Transactions() {
+export const expenseCategories = [
+  'Food', 'Transport', 'Shopping', 'Entertainment',
+  'Bills', 'Health', 'Education', 'Other',
+];
+
+const incomeCategories = ['Salary', 'Allowance', 'Gift', 'Refund', 'Other'];
+const paymentMethods = ['Card', 'Cash', 'Bank transfer', 'Direct debit', 'Other'];
+const suggestedAmounts = [5, 10, 20, 25, 50, 100];
+
+const emptyForm = {
+  amount: '',
+  transaction_type: 'expense',
+  category: '',
+  date: '',
+  payment_method: '',
+  notes: '',
+};
+
+const defaultMoney = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+});
+
+export default function Transactions({
+  view,
+  typeFilter,
+  onTypeChange,
+  onChange,
+  money = defaultMoney,
+}) {
+  const [form, setForm] = useState(emptyForm);
   const [transactions, setTransactions] = useState([]);
-  const [amount, setAmount] = useState('');
-  const [transactionType, setTransactionType] = useState('expense');
-  const [category, setCategory] = useState('');
-  const [date, setDate] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('');
-  const [notes, setNotes] = useState('');
+  const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(view === 'history');
 
-  // Fetch transactions on component load
   useEffect(() => {
-    fetchTransactions();
-  }, []);
+    const controller = new AbortController();
 
-  const fetchTransactions = async () => {
-    try {
-      const response = await api.get('/transactions');
-      setTransactions(response.data);
-    } catch (err) {
-      console.error('Failed to load transactions', err);
-    }
-  };
+    api.get('/transactions', { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setTransactions(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && view === 'history') {
+          setError('Could not load transactions.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
 
-  const handleAddTransaction = async (e) => {
-    e.preventDefault();
+    return () => controller.abort();
+  }, [view]);
+
+  function updateField(event) {
+    const { name, value } = event.target;
+    setForm(previous => ({ ...previous, [name]: value }));
+  }
+
+  async function addTransaction(event) {
+    event.preventDefault();
     setError('');
     setSuccess('');
 
+    const category = form.category.trim();
+    const paymentMethod = form.payment_method.trim();
+
+    if (!category || !paymentMethod) {
+      setError('Enter a category and payment method.');
+      return;
+    }
+
+    setSaving(true);
+
     try {
       await api.post('/transactions', {
-        amount: parseFloat(amount),
-        transaction_type: transactionType,
+        ...form,
+        amount: Number(form.amount),
         category,
-        date,
         payment_method: paymentMethod,
-        notes,
       });
 
-      setSuccess('Transaction added successfully!');
-      // Reset form fields
-      setAmount('');
-      setCategory('');
-      setDate('');
-      setPaymentMethod('');
-      setNotes('');
-     
-      // Refresh list
-      fetchTransactions();
-    } catch (err) {
-      const errorDetail = err.response?.data?.detail;
-      setError(typeof errorDetail === 'string' ? errorDetail : 'Failed to add transaction.');
+      setTransactions(previous => [
+        ...previous,
+        { category, transactionType: form.transaction_type },
+      ]);
+      setForm(emptyForm);
+      setSuccess('Transaction added successfully.');
+      onChange();
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : 'Could not add the transaction.');
+    } finally {
+      setSaving(false);
     }
-  };
+  }
 
-  const handleDelete = async (id) => {
+  async function deleteTransaction(id) {
+    setError('');
+
     try {
       await api.delete(`/transactions/${id}`);
-      fetchTransactions();
-    } catch (err) {
-      console.error('Failed to delete transaction', err);
+      setTransactions(previous =>
+        previous.filter(transaction => transaction.transactionID !== id)
+      );
+      onChange();
+    } catch {
+      setError('Could not delete the transaction.');
     }
-  };
+  }
+
+  const defaultCategories = form.transaction_type === 'income'
+    ? incomeCategories
+    : expenseCategories;
+
+  const categories = new Map();
+
+  for (const name of defaultCategories) {
+    categories.set(name.toLowerCase(), name);
+  }
+
+  for (const transaction of transactions) {
+    if (transaction.transactionType !== form.transaction_type) continue;
+
+    const name = transaction.category.trim();
+    const key = name.toLowerCase();
+
+    if (name && !categories.has(key)) {
+      categories.set(key, name);
+    }
+  }
+
+  const searchText = search.trim().toLowerCase();
+  const matching = transactions.filter(transaction => {
+    const text = [transaction.category, transaction.paymentMethod, transaction.notes]
+      .join(' ')
+      .toLowerCase();
+
+    return (!typeFilter || transaction.transactionType === typeFilter)
+      && text.includes(searchText);
+  });
 
   return (
-    <div style={{ marginTop: '20px', padding: '20px', border: '1px solid #ddd', borderRadius: '8px' }}>
-      <h3>Manage Transactions</h3>
+    <section className="panel">
+      <h2>{view === 'add' ? 'Manage Transactions' : 'Transaction history'}</h2>
+      {error && <p className="negative" role="alert">{error}</p>}
+      {success && <p className="positive" role="status">{success}</p>}
 
-      {error && <div style={{ color: 'red', marginBottom: '10px' }}>{error}</div>}
-      {success && <div style={{ color: 'green', marginBottom: '10px' }}>{success}</div>}
+      {view === 'add' ? (
+        <form className="transaction-form" onSubmit={addTransaction}>
+          <label>
+            Amount ({money.resolvedOptions().currency})
+            <input
+              name="amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              list="amount-suggestions"
+              value={form.amount}
+              onChange={updateField}
+              required
+            />
+          </label>
 
-      <form onSubmit={handleAddTransaction} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '15px', marginBottom: '30px' }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Amount</label>
-          <input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required style={{ width: '100%', padding: '8px' }} />
-        </div>
+          <label>
+            Type
+            <select name="transaction_type" value={form.transaction_type} onChange={updateField}>
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </select>
+          </label>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Type</label>
-          <select value={transactionType} onChange={(e) => setTransactionType(e.target.value)} style={{ width: '100%', padding: '8px' }}>
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
-          </select>
-        </div>
+          <label>
+            Category
+            <input
+              name="category"
+              list="category-suggestions"
+              value={form.category}
+              onChange={updateField}
+              placeholder="Choose or type a category"
+              required
+            />
+          </label>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Category</label>
-          <input type="text" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g., Food, Salary" required style={{ width: '100%', padding: '8px' }} />
-        </div>
+          <label>
+            Date
+            <input name="date" type="date" value={form.date} onChange={updateField} required />
+          </label>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Date (YYYY-MM-DD)</label>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required style={{ width: '100%', padding: '8px' }} />
-        </div>
+          <label>
+            Payment method
+            <input
+              name="payment_method"
+              list="payment-suggestions"
+              value={form.payment_method}
+              onChange={updateField}
+              placeholder="Choose or type a method"
+              required
+            />
+          </label>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Payment Method</label>
-          <input type="text" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} placeholder="e.g., Credit Card, Cash" required style={{ width: '100%', padding: '8px' }} />
-        </div>
+          <label>
+            Notes
+            <input name="notes" value={form.notes} onChange={updateField} placeholder="Optional notes" />
+          </label>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Notes</label>
-          <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes" style={{ width: '100%', padding: '8px' }} />
-        </div>
+          <datalist id="amount-suggestions">
+            {suggestedAmounts.map(amount => <option key={amount} value={amount} />)}
+          </datalist>
 
-        <button type="submit" style={{ gridColumn: 'span 2', padding: '10px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
-          Add Transaction
-        </button>
-      </form>
+          <datalist id="category-suggestions">
+            {[...categories.values()].map(category => (
+              <option key={category} value={category} />
+            ))}
+          </datalist>
 
-      <h4>Transaction History</h4>
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '10px' }}>
-        <thead>
-          <tr style={{ background: '#f1f1f1', textAlign: 'left' }}>
-            <th style={{ padding: '8px', border: '1px solid #ddd' }}>Date</th>
-            <th style={{ padding: '8px', border: '1px solid #ddd' }}>Category</th>
-            <th style={{ padding: '8px', border: '1px solid #ddd' }}>Type</th>
-            <th style={{ padding: '8px', border: '1px solid #ddd' }}>Amount</th>
-            <th style={{ padding: '8px', border: '1px solid #ddd' }}>Method</th>
-            <th style={{ padding: '8px', border: '1px solid #ddd' }}>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {transactions.length === 0 ? (
-            <tr>
-              <td colSpan="6" style={{ textAlign: 'center', padding: '15px' }}>No transactions recorded yet.</td>
-            </tr>
+          <datalist id="payment-suggestions">
+            {paymentMethods.map(method => <option key={method} value={method} />)}
+          </datalist>
+
+          <button className="primary" type="submit" disabled={saving}>
+            {saving ? 'Saving…' : 'Add transaction'}
+          </button>
+        </form>
+      ) : (
+        <>
+          <div className="history-filters">
+            <label>
+              Search
+              <input
+                type="search"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                placeholder="Category, method or notes"
+              />
+            </label>
+
+            <label>
+              Type
+              <select value={typeFilter} onChange={event => onTypeChange(event.target.value)}>
+                <option value="">All types</option>
+                <option value="income">Income</option>
+                <option value="expense">Expense</option>
+              </select>
+            </label>
+          </div>
+
+          {loading ? (
+            <p>Loading transactions…</p>
+          ) : matching.length === 0 ? (
+            !error && <p>No matching transactions.</p>
           ) : (
-            transactions.map((tx) => (
-              <tr key={tx.transactionID}>
-                <td style={{ padding: '8px', border: '1px solid #ddd' }}>{tx.date}</td>
-                <td style={{ padding: '8px', border: '1px solid #ddd' }}>{tx.category}</td>
-                <td style={{ padding: '8px', border: '1px solid #ddd', textTransform: 'capitalize' }}>{tx.transactionType}</td>
-                <td style={{ padding: '8px', border: '1px solid #ddd', color: tx.transactionType === 'income' ? 'green' : 'red' }}>
-                  ${tx.amount}
-                </td>
-                <td style={{ padding: '8px', border: '1px solid #ddd' }}>{tx.paymentMethod}</td>
-                <td style={{ padding: '8px', border: '1px solid #ddd' }}>
-                  <button onClick={() => handleDelete(tx.transactionID)} style={{ background: '#dc3545', color: 'white', border: 'none', padding: '5px 10px', borderRadius: '4px', cursor: 'pointer' }}>
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))
+            <div className="table-scroll">
+              <table className="history-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Category</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Method</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {matching.map(transaction => (
+                    <tr key={transaction.transactionID}>
+                      <td>{transaction.date}</td>
+                      <td>{transaction.category}</td>
+                      <td>{transaction.transactionType === 'income' ? 'Income' : 'Expense'}</td>
+                      <td>{money.format(transaction.amount)}</td>
+                      <td>{transaction.paymentMethod}</td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => deleteTransaction(transaction.transactionID)}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-        </tbody>
-      </table>
-    </div>
+        </>
+      )}
+    </section>
   );
 }

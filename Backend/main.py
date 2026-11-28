@@ -8,7 +8,7 @@ import os
 from database import get_total_income, get_total_expenses, get_balance
 from authentication import register_user, login_user
 from transaction import create_transaction, view_transactions, remove_transaction
-from budgeting import create_budget, view_budgets, check_budget_status, remove_budget
+from budgeting import create_budget, edit_budget, view_budgets, check_budget_status, remove_budget
 from reports import calculate_report_summary, export_transactions_to_csv, export_summary_to_csv
 
 app = FastAPI()
@@ -95,6 +95,23 @@ def api_add_transaction(data: TransactionRequest, authorization: Optional[str] =
     if not success:
         raise HTTPException(status_code=400, detail=msg)
     return {"message": msg}
+
+@app.put("/budgets/{budget_id}")
+def api_edit_budget(
+    budget_id: int,
+    data: BudgetRequest,
+    authorization: Optional[str] = Header(None),
+):
+    user_id = get_current_user_id(authorization)
+    success, message = edit_budget(
+        budget_id, user_id, data.budget_limit, data.warning_threshold
+    )
+
+    if not success:
+        status_code = 404 if message == "Budget not found." else 400
+        raise HTTPException(status_code=status_code, detail=message)
+
+    return {"message": message}
 
 @app.delete("/transactions/{transaction_id}")
 def api_delete_transaction(transaction_id: int, authorization: Optional[str] = Header(None)):
