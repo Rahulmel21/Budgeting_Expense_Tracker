@@ -250,6 +250,19 @@ export default function App() {
   });
   const [exchangeQuote, setExchangeQuote] = useState(null);
 
+  const [dateLocale, setDateLocale] = useState(
+    () => localStorage.getItem('trackerDateLocale') === 'en-US' ? 'en-US' : 'en-GB'
+  );
+
+  const dateFormatter = new Intl.DateTimeFormat(dateLocale, {
+    day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC',
+  });
+
+  function formatDate(value) {
+    const date = new Date(value + 'T00:00:00Z');
+    return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
+  }
+
   const text = labels[language];
   const rate = currency === 'GBP' ? 1 : exchangeQuote?.rates?.[currency];
 
@@ -438,6 +451,16 @@ export default function App() {
               ))}
             </select>
 
+            <label htmlFor="date-format">Date format</label>
+            <select id="date-format" value={dateLocale} onChange={event => {
+              const locale = event.target.value;
+              localStorage.setItem('trackerDateLocale', locale);
+              setDateLocale(locale);
+            }}>
+              <option value="en-GB">English (UK) - DD/MM/YYYY</option>
+              <option value="en-US">American (US) - MM/DD/YYYY</option>
+            </select>
+
             <button
               type="button"
               onClick={handleLogout}
@@ -533,42 +556,44 @@ export default function App() {
                   </button>
                 </div>
 
-                <section className="panel spending-panel">
-                  <h3>{text.comparison}</h3>
-                  <p>
-                    {isCurrentMonth ? text.monthToDate : text.fullMonth} ·{' '}
-                    {text.previousSpending} ({monthFormatter.format(previousMonth)}) ·{' '}
-                    <strong>{money.format(previousExpenses / 100)}</strong>
-                  </p>
-                  <p>
-                    {difference === 0
-                      ? text.unchanged
-                      : `${money.format(Math.abs(difference) / 100)} ${difference > 0 ? text.more : text.less}`}
-                  </p>
-                </section>
-                
-                {isCurrentMonth && (
+                <div className="dashboard-insights">
                   <section className="panel spending-panel">
-                    <h3>Spending forecast</h3>
-
-                    {dashboard.expenses === 0 ? (
-                      <p>No spending recorded this month yet.</p>
-                    ) : (
-                      <>
-                        <p>
-                          Projected total this month:{' '}
-                          <strong>{money.format(projectedSpending)}</strong>
-                        </p>
-                        <p>
-                          Based on an average of{' '}
-                          <strong>{money.format(dailySpending)}</strong> per
-                          calendar day so far.
-                        </p>
-                        <p>Estimate assumes you keep spending at the same rate.</p>
-                      </>
-                    )}
+                    <h3>{text.comparison}</h3>
+                    <p>
+                      {isCurrentMonth ? text.monthToDate : text.fullMonth} ·{' '}
+                      {text.previousSpending} ({monthFormatter.format(previousMonth)}) ·{' '}
+                      <strong>{money.format(previousExpenses / 100)}</strong>
+                    </p>
+                    <p>
+                      {difference === 0
+                        ? text.unchanged
+                        : `${money.format(Math.abs(difference) / 100)} ${difference > 0 ? text.more : text.less}`}
+                    </p>
                   </section>
-                )}
+                
+                  {isCurrentMonth && (
+                    <section className="panel spending-panel">
+                      <h3>Spending forecast</h3>
+
+                      {dashboard.expenses === 0 ? (
+                        <p>No spending recorded this month yet.</p>
+                      ) : (
+                        <>
+                          <p>
+                            Projected total this month:{' '}
+                            <strong>{money.format(projectedSpending)}</strong>
+                          </p>
+                          <p>
+                            Based on an average of{' '}
+                            <strong>{money.format(dailySpending)}</strong> per
+                            calendar day so far.
+                          </p>
+                          <p>Estimate assumes you keep spending at the same rate.</p>
+                        </>
+                      )}
+                    </section>
+                  )}
+                </div>
 
                 <section className="panel spending-panel">
                   <h3>{text.spending}</h3>
@@ -643,11 +668,14 @@ export default function App() {
             onTypeChange={setHistoryType}
             onChange={fetchDashboard}
             categoryPreferences={categoryPreferences}
+            formatDate={formatDate}
+            currencies={currencies}
+            exchangeRates={exchangeQuote?.rates}
           />
         )}
 
         {page === 'budgets' && <Budgets money={money} categoryPreferences={categoryPreferences} />}
-        {page === 'reports' && <Reports money={money} />}
+        {page === 'reports' && <Reports money={money} formatDate={formatDate} />}
         {page === 'settings' && (
           <Settings
             preferences={categoryPreferences}

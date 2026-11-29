@@ -3,7 +3,7 @@ import api from '../api/client';
 
 const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
 
-export default function Reports({ money = gbp }) {
+export default function Reports({ money = gbp, formatDate }) {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [report, setReport] = useState(null);
@@ -83,7 +83,7 @@ export default function Reports({ money = gbp }) {
 
       {report && (
         <section className="panel report-preview" style={{ marginTop: '20px' }}>
-          <h3>Summary for {report.start_date} to {report.end_date}</h3>
+          <h3>Summary for {formatDate(report.start_date)} to {formatDate(report.end_date)}</h3>
           <p>Transactions: {report.number_of_transactions}</p>
           <p>Income: {money.format(report.total_income)}</p>
           <p>Expenses: {money.format(report.total_expenses)}</p>

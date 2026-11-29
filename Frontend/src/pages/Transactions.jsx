@@ -22,10 +22,21 @@ export default function Transactions({
   onTypeChange,
   onChange,
   categoryPreferences,
+  formatDate,
+  currencies,
+  exchangeRates,
 }) {
   const [form, setForm] = useState(emptyForm);
   const [transactions, setTransactions] = useState([]);
   const [search, setSearch] = useState('');
+  const [historyCurrency, setHistoryCurrency] = useState(() => {
+    const saved = localStorage.getItem('trackerHistoryCurrency');
+    return currencies.some(([code]) => code === saved) ? saved : 'GBP';
+  });
+  const historyRate = historyCurrency === 'GBP' ? 1 : exchangeRates?.[historyCurrency];
+  const historyMoney = new Intl.NumberFormat('en-GB', {
+    style: 'currency', currency: historyCurrency, currencyDisplay: 'code',
+  });
   const [categoryFilter, setCategoryFilter] = useState('');
   const [methodFilter, setMethodFilter] = useState('');
   const [monthFilter, setMonthFilter] = useState('');
@@ -268,6 +279,22 @@ export default function Transactions({
             </label>
           </div>
 
+          <div className="history-filters">
+            <label>
+              History currency
+              <select value={historyCurrency} onChange={event => {
+                const code = event.target.value;
+                localStorage.setItem('trackerHistoryCurrency', code);
+                setHistoryCurrency(code);
+              }}>
+                {currencies.map(([code, label]) => (
+                  <option key={code} value={code}>{label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {!historyRate && <p role="status">Exchange rate unavailable for {historyCurrency}.</p>}
+
           {loading ? (
             <p>Loading transactions…</p>
           ) : matching.length === 0 ? (
@@ -280,7 +307,8 @@ export default function Transactions({
                     <th>Date</th>
                     <th>Category</th>
                     <th>Type</th>
-                    <th>Amount</th>
+                    <th>Original amount</th>
+                    <th>Converted amount ({historyCurrency})</th>
                     <th>Method</th>
                     <th>Action</th>
                   </tr>
@@ -288,7 +316,7 @@ export default function Transactions({
                 <tbody>
                   {matching.map(transaction => (
                     <tr key={transaction.transactionID}>
-                      <td>{transaction.date}</td>
+                      <td>{formatDate(transaction.date)}</td>
                       <td>{transaction.category}</td>
                       <td>{transaction.transactionType === 'income' ? 'Income' : 'Expense'}</td>
                       <td>
@@ -298,6 +326,7 @@ export default function Transactions({
                           currencyDisplay: 'code',
                         }).format(transaction.originalAmount ?? transaction.amount)}
                       </td>
+                      <td>{historyRate ? historyMoney.format(transaction.amount * historyRate) : '-'}</td>
                       <td>{transaction.paymentMethod}</td>
                       <td>
                         <button
