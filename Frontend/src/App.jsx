@@ -3,9 +3,10 @@ import Login from './pages/Login';
 import Transactions from './pages/Transactions';
 import Budgets from './pages/Budgets';
 import Reports from './pages/Reports';
+import Settings, { categoryStorageKey, readCategoryPreferences } from './pages/Settings';
 import api from './api/client';
 
-const pages = ['dashboard', 'add', 'history', 'budgets', 'reports'];
+const pages = ['dashboard', 'add', 'history', 'budgets', 'reports', 'settings'];
 
 const currencies = [
   ['GBP', 'GBP — £'],
@@ -32,6 +33,7 @@ const labels = {
     history: 'Transaction history',
     budgets: 'Budgets',
     reports: 'Reports',
+    settings: 'Settings',
     balance: 'Balance',
     income: 'Total income',
     expenses: 'Total expenses',
@@ -69,6 +71,7 @@ const labels = {
     history: 'Historial de movimientos',
     budgets: 'Presupuestos',
     reports: 'Informes',
+    settings: 'Configuración',
     balance: 'Saldo',
     income: 'Ingresos totales',
     expenses: 'Gastos totales',
@@ -106,6 +109,7 @@ const labels = {
     history: 'Historique des opérations',
     budgets: 'Budgets',
     reports: 'Rapports',
+    settings: 'Paramètres',
     balance: 'Solde',
     income: 'Total des revenus',
     expenses: 'Total des dépenses',
@@ -226,6 +230,7 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(
     () => Boolean(localStorage.getItem('token'))
   );
+  const [categoryPreferences, setCategoryPreferences] = useState(readCategoryPreferences);
   const [page, setPage] = useState('dashboard');
   const [historyType, setHistoryType] = useState('');
   const [transactions, setTransactions] = useState(null);
@@ -341,8 +346,16 @@ export default function App() {
     setPage(nextPage);
   }
 
+  function saveCategories(preferences) {
+    localStorage.setItem(categoryStorageKey(), JSON.stringify(preferences));
+    setCategoryPreferences(preferences);
+  }
+
   if (!isAuthenticated) {
-    return <Login onLoginSuccess={() => setIsAuthenticated(true)} />;
+    return <Login onLoginSuccess={() => {
+      setCategoryPreferences(readCategoryPreferences());
+      setIsAuthenticated(true);
+    }} />;
   }
 
   const today = new Date();
@@ -629,12 +642,19 @@ export default function App() {
             typeFilter={historyType}
             onTypeChange={setHistoryType}
             onChange={fetchDashboard}
-            money={money}
+            categoryPreferences={categoryPreferences}
           />
         )}
 
-        {page === 'budgets' && <Budgets money={money} />}
+        {page === 'budgets' && <Budgets money={money} categoryPreferences={categoryPreferences} />}
         {page === 'reports' && <Reports money={money} />}
+        {page === 'settings' && (
+          <Settings
+            preferences={categoryPreferences}
+            onChange={saveCategories}
+            transactions={transactions ?? []}
+          />
+        )}
       </main>
     </div>
   );

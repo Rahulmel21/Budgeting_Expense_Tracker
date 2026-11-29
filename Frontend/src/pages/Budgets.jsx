@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
-import { expenseCategories } from './Transactions';
+import { categoryOptions } from './Settings';
 
 const defaultMoney = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
 });
 
-export default function Budgets({ money = defaultMoney }) {
+export default function Budgets({ money = defaultMoney, categoryPreferences }) {
   const [budgets, setBudgets] = useState([]);
   const [category, setCategory] = useState('');
   const [limit, setLimit] = useState('');
@@ -17,7 +17,7 @@ export default function Budgets({ money = defaultMoney }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  const categories = [...new Set([...expenseCategories, ...customCategories])];
+  const categories = categoryOptions(categoryPreferences, 'expense', customCategories);
 
   async function loadBudgets() {
     try {
@@ -124,7 +124,7 @@ export default function Budgets({ money = defaultMoney }) {
         </datalist>
 
         <label>
-          Monthly limit ({money.resolvedOptions().currency})
+          Monthly limit (GBP)
           <input type="number" min="0.01" step="0.01" value={limit}
             onChange={event => setLimit(event.target.value)} required />
         </label>

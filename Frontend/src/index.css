@@ -229,3 +229,34 @@ button:not(.summary-card):hover:enabled { border-color: var(--accent); }
     transform: translateY(-3px);
   }
 }
+
+.report-preview {
+  background: #f8f9fa;
+  color: #000;
+}
+
+.report-downloads {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.report-downloads button {
+  color: #000;
+  background: #fff;
+}
+
+.settings-categories {
+  list-style: none;
+  padding: 0;
+}
+
+.settings-categories li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}

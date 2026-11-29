@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException, Header, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from typing import Optional
 import os
@@ -21,7 +21,7 @@ from database import get_total_income, get_total_expenses, get_balance
 from authentication import register_user, login_user
 from transaction import create_transaction, view_transactions, remove_transaction
 from budgeting import create_budget, edit_budget, view_budgets, check_budget_status, remove_budget
-from reports import calculate_report_summary, export_transactions_to_csv, export_summary_to_csv
+from reports import build_report_pdf, calculate_report_summary, export_transactions_to_csv, export_summary_to_csv
 
 app = FastAPI()
 @app.on_event("startup")
@@ -288,3 +288,16 @@ def api_export_summary(data: ReportRequest, background_tasks: BackgroundTasks, a
         raise HTTPException(status_code=400, detail=msg)
     background_tasks.add_task(os.remove, filename)
     return FileResponse(filename, media_type="text/csv", filename="summary_report.csv")
+
+@app.post("/reports/export/pdf")
+def api_export_pdf(data: ReportRequest, authorization: Optional[str] = Header(None)):
+    user_id = get_current_user_id(authorization)
+    summary, message = calculate_report_summary(user_id, data.start_date, data.end_date)
+    if summary is None:
+        raise HTTPException(status_code=400, detail=message)
+
+    return Response(
+        content=build_report_pdf(summary),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="budget_report.pdf"'},
+    )

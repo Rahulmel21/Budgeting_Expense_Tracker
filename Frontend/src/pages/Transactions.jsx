@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 
-export const expenseCategories = [
-  'Food', 'Transport', 'Shopping', 'Entertainment',
-  'Bills', 'Health', 'Education', 'Other',
-];
+import { categoryOptions } from './Settings';
 
-const incomeCategories = ['Salary', 'Allowance', 'Gift', 'Refund', 'Other'];
 const paymentMethods = ['Card', 'Cash', 'Bank transfer', 'Direct debit', 'Other'];
 const suggestedAmounts = [5, 10, 20, 25, 50, 100];
 
@@ -20,21 +16,19 @@ const emptyForm = {
   notes: '',
 };
 
-const defaultMoney = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-});
-
 export default function Transactions({
   view,
   typeFilter,
   onTypeChange,
   onChange,
-  money = defaultMoney,
+  categoryPreferences,
 }) {
   const [form, setForm] = useState(emptyForm);
   const [transactions, setTransactions] = useState([]);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [methodFilter, setMethodFilter] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
@@ -116,26 +110,14 @@ export default function Transactions({
     }
   }
 
-  const defaultCategories = form.transaction_type === 'income'
-    ? incomeCategories
-    : expenseCategories;
-
-  const categories = new Map();
-
-  for (const name of defaultCategories) {
-    categories.set(name.toLowerCase(), name);
-  }
-
-  for (const transaction of transactions) {
-    if (transaction.transactionType !== form.transaction_type) continue;
-
-    const name = transaction.category.trim();
-    const key = name.toLowerCase();
-
-    if (name && !categories.has(key)) {
-      categories.set(key, name);
-    }
-  }
+  const categories = categoryOptions(
+    categoryPreferences,
+    form.transaction_type,
+    transactions.filter(row => row.transactionType === form.transaction_type).map(row => row.category)
+  );
+  const historyCategories = [...new Set(transactions.map(row => row.category.trim().toLowerCase()))].filter(Boolean).sort();
+  const historyMethods = [...new Set(transactions.map(row => (row.paymentMethod ?? '').trim().toLowerCase()))].filter(Boolean).sort();
+  const historyMonths = [...new Set(transactions.map(row => row.date.slice(0, 7)))].sort().reverse();
 
   const searchText = search.trim().toLowerCase();
   const matching = transactions.filter(transaction => {
@@ -144,6 +126,9 @@ export default function Transactions({
       .toLowerCase();
 
     return (!typeFilter || transaction.transactionType === typeFilter)
+      && (!categoryFilter || transaction.category.trim().toLowerCase() === categoryFilter)
+      && (!methodFilter || (transaction.paymentMethod ?? '').trim().toLowerCase() === methodFilter)
+      && (!monthFilter || transaction.date.slice(0, 7) === monthFilter)
       && text.includes(searchText);
   });
 
@@ -226,7 +211,7 @@ export default function Transactions({
           </datalist>
 
           <datalist id="category-suggestions">
-            {[...categories.values()].map(category => (
+            {categories.map(category => (
               <option key={category} value={category} />
             ))}
           </datalist>
@@ -258,6 +243,27 @@ export default function Transactions({
                 <option value="">All types</option>
                 <option value="income">Income</option>
                 <option value="expense">Expense</option>
+              </select>
+            </label>
+            <label>
+              Category
+              <select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
+                <option value="">All categories</option>
+                {historyCategories.map(value => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label>
+              Payment method
+              <select value={methodFilter} onChange={event => setMethodFilter(event.target.value)}>
+                <option value="">All methods</option>
+                {historyMethods.map(value => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label>
+              Month
+              <select value={monthFilter} onChange={event => setMonthFilter(event.target.value)}>
+                <option value="">All months</option>
+                {historyMonths.map(value => <option key={value}>{value}</option>)}
               </select>
             </label>
           </div>
