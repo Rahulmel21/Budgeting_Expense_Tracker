@@ -1,5 +1,15 @@
 import csv
 from datetime import datetime
+from io import BytesIO
+from xml.sax.saxutils import escape
+
+from reportlab.graphics.charts.piecharts import Pie
+from reportlab.graphics.shapes import Drawing, Rect
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
 from database import get_transactions
 
 
@@ -15,6 +25,7 @@ def validate_date_range(start_date, end_date):
 
     return True, "Date range is valid."
 
+
 def get_transactions_by_date(user_id, start_date, end_date):
     valid, message = validate_date_range(start_date, end_date)
     if not valid:
@@ -29,6 +40,7 @@ def get_transactions_by_date(user_id, start_date, end_date):
             report_transactions.append(transaction)
 
     return report_transactions, "Transactions retrieved successfully."
+
 
 def calculate_report_summary(user_id, start_date, end_date):
     transactions, message = get_transactions_by_date(
@@ -81,6 +93,7 @@ def calculate_report_summary(user_id, start_date, end_date):
     }
     return summary, "Report generated successfully."
 
+
 def export_transactions_to_csv(
     user_id, start_date, end_date, filename="transaction_report.csv"
 ):
@@ -100,7 +113,7 @@ def export_transactions_to_csv(
         "paymentMethod",
         "notes"
     ]
-    
+
     try:
         with open(
             filename,
@@ -121,6 +134,7 @@ def export_transactions_to_csv(
 
     except OSError:
         return False, "Could not create the CSV report."
+
 
 def export_summary_to_csv(user_id, start_date, end_date, filename="summary_report.csv"):
     summary, message = calculate_report_summary(user_id, start_date, end_date)
@@ -145,46 +159,52 @@ def export_summary_to_csv(user_id, start_date, end_date, filename="summary_repor
     except OSError:
         return False, "Could not create the summary report."
 
-def build_report_pdf(summary):
-    from io import BytesIO
-    from xml.sax.saxutils import escape
-    from reportlab.graphics.charts.piecharts import Pie
-    from reportlab.graphics.shapes import Drawing, Rect
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    output = BytesIO()
-    document = SimpleDocTemplate(output, pagesize=A4, title="Budget report")
+# Helper used when sorting category tuples from highest to lowest spend
+def _category_amount(item):
+    return item[1]
+
+
+# Build a styled ReportLab table with a shaded header row and bottom borders
+def _create_styled_table(rows, col_widths):
+    table = Table(rows, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e6edf7")),
+        ("TEXTCOLOR", (0, 0), (-1, -1), colors.black),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.3, colors.HexColor("#cad4e0")),
+    ]))
+    return table
+
+
+# Draw a horizontal bar scaled relative to the highest monthly total
+def _create_bar(amount, max_amount, hex_colour):
+    drawing = Drawing(100, 10)
+    if amount > 0:
+        bar_width = 100 * amount / max_amount
+        bar_rect = Rect(
+            0, 0, bar_width, 8,
+            fillColor=colors.HexColor(hex_colour),
+            strokeColor=None,
+        )
+        drawing.add(bar_rect)
+    return drawing
+
+
+def build_report_pdf(summary):
+    # Create an in-memory buffer so the PDF bytes can be returned directly without saving a temp file
+    pdf_buffer = BytesIO()
+    document = SimpleDocTemplate(pdf_buffer, pagesize=A4, title="Budget report")
     styles = getSampleStyleSheet()
     palette = ["#315c9b", "#007e69", "#b05026", "#6842a1", "#a72c61", "#506726"]
 
-    def table(rows, widths):
-        result = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
-        result.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e6edf7")),
-            ("TEXTCOLOR", (0, 0), (-1, -1), colors.black),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
-            ("LINEBELOW", (0, 0), (-1, -1), 0.3, colors.HexColor("#cad4e0")),
-        ]))
-        return result
-
-    def bar(amount, maximum, colour):
-        drawing = Drawing(100, 10)
-        if amount > 0:
-            drawing.add(Rect(
-                0, 0, 100 * amount / maximum, 8,
-                fillColor=colors.HexColor(colour), strokeColor=None,
-            ))
-        return drawing
-
+    # Add the report title, date range, and overall totals table
     story = [
         Paragraph("Budget report", styles["Title"]),
         Paragraph(f'{summary["start_date"]} to {summary["end_date"]} | GBP', styles["Normal"]),
         Spacer(1, 12),
-        table([
+        _create_styled_table([
             ["Transactions", "Income", "Expenses", "Balance"],
             [
                 str(summary["number_of_transactions"]),
@@ -192,53 +212,94 @@ def build_report_pdf(summary):
                 f'{summary["total_expenses"]:,.2f}',
                 f'{summary["balance"]:,.2f}',
             ],
-        ], [110] * 4),
+        ], [110, 110, 110, 110]),
         Paragraph("Spending by category", styles["Heading2"]),
     ]
 
-    categories = sorted(summary["category_summary"].items(), key=lambda item: -item[1])
-    if categories:
-        pie_data = [amount for _, amount in categories if amount > 0]
-        if pie_data:
-            drawing = Drawing(170, 150)
-            pie = Pie()
-            pie.x, pie.y, pie.width, pie.height = 15, 5, 140, 140
-            pie.data = pie_data
-            pie.innerRadiusFraction = 0.55
-            drawing.add(pie)
+    # Sort categories from highest spending to lowest
+    categories = sorted(
+        summary["category_summary"].items(),
+        key=_category_amount,
+        reverse=True,
+    )
 
-        rows = [["", "Category", "Amount (GBP)", "Share"]]
-        total = summary["total_expenses"]
+    if categories:
+        pie_data = []
+        for _, amount in categories:
+            if amount > 0:
+                pie_data.append(amount)
+
+        # Build the donut chart if there are positive expenses
+        chart_drawing = None
+        pie_chart = None
+        if pie_data:
+            chart_drawing = Drawing(170, 150)
+            pie_chart = Pie()
+            pie_chart.x = 15
+            pie_chart.y = 5
+            pie_chart.width = 140
+            pie_chart.height = 140
+            pie_chart.data = pie_data
+            pie_chart.innerRadiusFraction = 0.55
+            chart_drawing.add(pie_chart)
+
+        # Build the category breakdown table with matching colour swatches
+        category_rows = [["", "Category", "Amount (GBP)", "Share"]]
+        total_expenses = summary["total_expenses"]
+
         for index, (name, amount) in enumerate(categories):
             colour = palette[index % len(palette)]
-            if pie_data and amount > 0:
-                pie.slices[index].fillColor = colors.HexColor(colour)
+            if pie_chart is not None and amount > 0:
+                pie_chart.slices[index].fillColor = colors.HexColor(colour)
+
             swatch = Drawing(10, 10)
             swatch.add(Rect(0, 0, 9, 9, fillColor=colors.HexColor(colour), strokeColor=None))
-            rows.append([
-                swatch, Paragraph(escape(name), styles["Normal"]),
-                f"{amount:,.2f}", f"{amount / total:.1%}" if total else "0%",
+
+            if total_expenses:
+                share_text = f"{amount / total_expenses:.1%}"
+            else:
+                share_text = "0%"
+
+            # Escape category names so characters like '&' or '<' do not break Paragraph XML parsing
+            category_rows.append([
+                swatch,
+                Paragraph(escape(name), styles["Normal"]),
+                f"{amount:,.2f}",
+                share_text,
             ])
 
-        if pie_data:
-            story.append(drawing)
-        story.append(table(rows, [24, 236, 100, 80]))
+        if chart_drawing is not None:
+            story.append(chart_drawing)
+        story.append(_create_styled_table(category_rows, [24, 236, 100, 80]))
     else:
         story.append(Paragraph("No expenses in this period.", styles["Normal"]))
 
+    # Build the monthly income vs. expenses comparison table
     story.append(Paragraph("Monthly income and expenses", styles["Heading2"]))
     months = summary["monthly_summary"]
+
     if months:
-        maximum = max(1, *(amount for totals in months.values() for amount in totals.values()))
-        rows = [["Month", "Income (GBP)", "", "Expenses (GBP)", ""]]
+        # Find the largest monthly figure to scale the visual bars proportionally
+        max_monthly = 1
+        for totals in months.values():
+            if totals["income"] > max_monthly:
+                max_monthly = totals["income"]
+            if totals["expense"] > max_monthly:
+                max_monthly = totals["expense"]
+
+        monthly_rows = [["Month", "Income (GBP)", "", "Expenses (GBP)", ""]]
         for month, totals in months.items():
-            rows.append([
-                month, f'{totals["income"]:,.2f}', bar(totals["income"], maximum, palette[0]),
-                f'{totals["expense"]:,.2f}', bar(totals["expense"], maximum, palette[2]),
+            monthly_rows.append([
+                month,
+                f'{totals["income"]:,.2f}',
+                _create_bar(totals["income"], max_monthly, palette[0]),
+                f'{totals["expense"]:,.2f}',
+                _create_bar(totals["expense"], max_monthly, palette[2]),
             ])
-        story.append(table(rows, [60, 76, 112, 80, 112]))
+        story.append(_create_styled_table(monthly_rows, [60, 76, 112, 80, 112]))
     else:
         story.append(Paragraph("No transactions in this period.", styles["Normal"]))
 
+    # Render all elements into the PDF buffer and return raw bytes
     document.build(story)
-    return output.getvalue()
+    return pdf_buffer.getvalue()

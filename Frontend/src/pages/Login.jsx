@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import api from '../api/client';
+import './Login.css';
 
 export default function Login({ onLoginSuccess }) {
   const [isLoginMode, setIsLoginMode] = useState(true);
@@ -9,92 +10,88 @@ export default function Login({ onLoginSuccess }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  // Handle both login and registration form submissions
+  async function handleSubmit(event) {
+    event.preventDefault();
     setError('');
     setMessage('');
 
     try {
       if (isLoginMode) {
-        // --- LOGIN REQUEST ---
         const response = await api.post('/login', { username, password });
-       
-        // Save the bearer token and user ID in localStorage
         localStorage.setItem('token', response.data.access_token);
         localStorage.setItem('userId', response.data.user_id);
-       
-        setMessage('Login successful!');
-        if (onLoginSuccess) onLoginSuccess();
+        onLoginSuccess();
       } else {
-        // --- REGISTER REQUEST ---
         await api.post('/register', { username, password, email });
-       
-        setMessage('Registration successful! Please log in.');
-        setIsLoginMode(true); // Switch back to login view
+        setMessage('Account created. You can now log in.');
+        setIsLoginMode(true);
         setPassword('');
       }
     } catch (err) {
-      // Catch error details sent from FastAPI HTTPException
-      const errorDetail = err.response?.data?.detail;
-      setError(typeof errorDetail === 'string' ? errorDetail : 'An error occurred. Please try again.');
+      const detail = err.response?.data?.detail;
+      setError(detail || 'Something went wrong. Please try again.');
     }
-  };
+  }
+
+  // Switch between login and registration modes and clear old alerts
+  function toggleMode() {
+    setIsLoginMode(!isLoginMode);
+    setError('');
+    setMessage('');
+  }
 
   return (
-    <div style={{ maxWidth: '400px', margin: '50px auto', padding: '20px', border: '1px solid #ccc', borderRadius: '8px' }}>
+    <div className="login-box">
       <h2>{isLoginMode ? 'Login to Tracker' : 'Create an Account'}</h2>
-     
-      {error && <div style={{ color: 'red', marginBottom: '10px' }}>{error}</div>}
-      {message && <div style={{ color: 'green', marginBottom: '10px' }}>{message}</div>}
 
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Username</label>
+      {error && <p className="login-error">{error}</p>}
+      {message && <p className="login-message">{message}</p>}
+
+      <form onSubmit={handleSubmit} className="login-form">
+        <div className="form-group">
+          <label htmlFor="username">Username</label>
           <input
+            id="username"
             type="text"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
-            style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
           />
         </div>
 
         {!isLoginMode && (
-          <div>
-            <label style={{ display: 'block', marginBottom: '5px' }}>Email</label>
+          <div className="form-group">
+            <label htmlFor="email">Email</label>
             <input
+              id="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
             />
           </div>
         )}
 
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Password</label>
+        <div className="form-group">
+          <label htmlFor="password">Password</label>
           <input
+            id="password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
           />
         </div>
 
-        <button type="submit" style={{ padding: '10px', backgroundColor: '#007BFF', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
+        <button type="submit" className="submit-btn">
           {isLoginMode ? 'Login' : 'Register'}
         </button>
       </form>
 
-      <p style={{ marginTop: '15px', textAlign: 'center' }}>
-        {isLoginMode ? "Don't have an account? " : "Already have an account? "}
-        <button
-          type="button"
-          onClick={() => { setIsLoginMode(!isLoginMode); setError(''); setMessage(''); }}
-          style={{ background: 'none', border: 'none', color: '#007BFF', cursor: 'pointer', textDecoration: 'underline' }}
-        >
+      <p className="toggle-text">
+        {isLoginMode ? "Don't have an account? " : 'Already have an account? '}
+        <button type="button" onClick={toggleMode} className="toggle-btn">
           {isLoginMode ? 'Register here' : 'Login here'}
         </button>
       </p>
