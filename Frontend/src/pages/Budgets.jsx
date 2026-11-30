@@ -1,48 +1,48 @@
-import { useEffect, useState } from 'react';
-import api from '../api/client';
-import { categoryOptions } from './Settings';
+import { useEffect, useState } from "react";
+import api from "../api/client";
+import { categoryOptions } from "./Settings";
 
-const defaultMoney = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
+const defaultMoney = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
 });
 
 export default function Budgets({ money = defaultMoney, categoryPreferences }) {
   const [budgets, setBudgets] = useState([]);
-  const [category, setCategory] = useState('');
-  const [limit, setLimit] = useState('');
+  const [category, setCategory] = useState("");
+  const [limit, setLimit] = useState("");
   const [threshold, setThreshold] = useState(80);
   const [warningEdits, setWarningEdits] = useState({});
   const [customCategories, setCustomCategories] = useState([]);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
-  const categories = categoryOptions(categoryPreferences, 'expense', customCategories);
+  const categories = categoryOptions(categoryPreferences, "expense", customCategories);
 
   async function loadBudgets() {
     try {
-      const { data } = await api.get('/budgets');
+      const { data } = await api.get("/budgets");
       const withStatus = await Promise.all(data.map(async budget => {
         try {
           const { data: result } = await api.get(`/budgets/${budget.budgetID}/status`);
           return { ...budget, status: result.budget_status, message: result.message };
         } catch {
-          return { ...budget, status: null, message: 'Could not load spending.' };
+          return { ...budget, status: null, message: "Could not load spending." };
         }
       }));
       setBudgets(withStatus);
     } catch {
-      setError('Could not load budgets.');
+      setError("Could not load budgets.");
     }
   }
 
   useEffect(() => {
     loadBudgets();
 
-    api.get('/transactions')
+    api.get("/transactions")
       .then(({ data }) => {
         setCustomCategories(
-          data.filter(row => row.transactionType === 'expense').map(row => row.category)
+          data.filter(row => row.transactionType === "expense").map(row => row.category)
         );
       })
       .catch(() => {});
@@ -50,8 +50,8 @@ export default function Budgets({ money = defaultMoney, categoryPreferences }) {
 
   async function saveBudget(event, budget) {
     event.preventDefault();
-    setError('');
-    setMessage('');
+    setError("");
+    setMessage("");
 
     try {
       if (budget) {
@@ -68,37 +68,37 @@ export default function Budgets({ money = defaultMoney, categoryPreferences }) {
           delete next[budgetID];
           return next;
         });
-        setMessage('Warning threshold updated.');
+        setMessage("Warning threshold updated.");
       } else {
-        await api.post('/budgets', {
+        await api.post("/budgets", {
           category: category.trim(),
           budget_limit: Number(limit),
           warning_threshold: Number(threshold),
         });
 
         setCustomCategories(previous => [...previous, category.trim()]);
-        setCategory('');
-        setLimit('');
+        setCategory("");
+        setLimit("");
         setThreshold(80);
-        setMessage('Budget added.');
+        setMessage("Budget added.");
       }
 
       await loadBudgets();
     } catch (error) {
       const detail = error.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Could not save the budget.');
+      setError(typeof detail === "string" ? detail : "Could not save the budget.");
     }
   }
 
   async function removeBudget(id) {
-    setError('');
-    setMessage('');
+    setError("");
+    setMessage("");
 
     try {
       await api.delete(`/budgets/${id}`);
       await loadBudgets();
     } catch {
-      setError('Could not remove the budget.');
+      setError("Could not remove the budget.");
     }
   }
 
@@ -138,28 +138,28 @@ export default function Budgets({ money = defaultMoney, categoryPreferences }) {
         <button className="primary" type="submit">Add budget</button>
       </form>
 
-      <h3 style={{ marginTop: '24px' }}>Spending this month</h3>
+      <h3 style={{ marginTop: "24px" }}>Spending this month</h3>
       {budgets.length === 0 && <p>No budgets yet.</p>}
 
       {budgets.map(budget => (
         <article
           key={budget.budgetID}
           className="panel"
-          style={{ background: 'var(--raised)', color: 'var(--text)' }}
+          style={{ background: "var(--raised)", color: "var(--text)" }}
         >
           <h3>{budget.category}</h3>
 
           {budget.status && (
             <>
               <p>
-                {money.format(budget.status.total_spending)} spent of{' '}
+                {money.format(budget.status.total_spending)} spent of{" "}
                 {money.format(budget.budgetLimit)}
               </p>
               <progress
                 aria-label={`${budget.category} budget used`}
                 value={Math.min(100, budget.status.percentage_used)}
                 max={100}
-                style={{ width: '100%' }}
+                style={{ width: "100%" }}
               />
             </>
           )}
@@ -182,8 +182,8 @@ export default function Budgets({ money = defaultMoney, categoryPreferences }) {
                 required
               />
             </label>
-            <button type="submit" style={{ alignSelf: 'end' }}>Save warning</button>
-            <button type="button" style={{ alignSelf: 'end' }}
+            <button type="submit" style={{ alignSelf: "end" }}>Save warning</button>
+            <button type="button" style={{ alignSelf: "end" }}
               onClick={() => removeBudget(budget.budgetID)}>
               Remove
             </button>

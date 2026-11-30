@@ -1,46 +1,46 @@
-import { useState } from 'react';
-import api from '../api/client';
+import { useState } from "react";
+import api from "../api/client";
 
-const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
+const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 
 export default function Reports({ money = gbp, formatDate }) {
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [report, setReport] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
 
   async function generateReport(event) {
     event.preventDefault();
-    setError('');
+    setError("");
     setReport(null);
     setWorking(true);
 
     try {
-      const { data } = await api.post('/reports/summary', {
+      const { data } = await api.post("/reports/summary", {
         start_date: startDate,
         end_date: endDate,
       });
       setReport(data.report);
     } catch (error) {
       const detail = error.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Could not generate the report.');
+      setError(typeof detail === "string" ? detail : "Could not generate the report.");
     } finally {
       setWorking(false);
     }
   }
 
   async function downloadReport(endpoint, filename) {
-    setError('');
+    setError("");
 
     try {
       const { data } = await api.post(
-        '/reports/export/' + endpoint,
+        "/reports/export/" + endpoint,
         { start_date: report.start_date, end_date: report.end_date },
-        { responseType: 'blob' }
+        { responseType: "blob" }
       );
       const url = URL.createObjectURL(data);
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.href = url;
       link.download = filename;
       document.body.appendChild(link);
@@ -57,7 +57,7 @@ export default function Reports({ money = gbp, formatDate }) {
           // Some server errors return plain text.
         }
       }
-      setError(typeof detail === 'string' ? detail : 'Could not download the report.');
+      setError(typeof detail === "string" ? detail : "Could not download the report.");
     }
   }
 
@@ -77,12 +77,12 @@ export default function Reports({ money = gbp, formatDate }) {
             onChange={event => setEndDate(event.target.value)} required />
         </label>
         <button className="primary" type="submit" disabled={working}>
-          {working ? 'Generating...' : 'Generate report'}
+          {working ? "Generating..." : "Generate report"}
         </button>
       </form>
 
       {report && (
-        <section className="panel report-preview" style={{ marginTop: '20px' }}>
+        <section className="panel report-preview" style={{ marginTop: "20px" }}>
           <h3>Summary for {formatDate(report.start_date)} to {formatDate(report.end_date)}</h3>
           <p>Transactions: {report.number_of_transactions}</p>
           <p>Income: {money.format(report.total_income)}</p>
@@ -102,13 +102,13 @@ export default function Reports({ money = gbp, formatDate }) {
 
           <p>Downloads use the stored GBP amounts.</p>
           <div className="report-downloads">
-            <button type="button" onClick={() => downloadReport('pdf', 'budget_report.pdf')}>
+            <button type="button" onClick={() => downloadReport("pdf", "budget_report.pdf")}>
               Download PDF
             </button>
-            <button type="button" onClick={() => downloadReport('transactions', 'transaction_report.csv')}>
+            <button type="button" onClick={() => downloadReport("transactions", "transaction_report.csv")}>
               Export transactions CSV
             </button>
-            <button type="button" onClick={() => downloadReport('summary', 'summary_report.csv')}>
+            <button type="button" onClick={() => downloadReport("summary", "summary_report.csv")}>
               Export summary CSV
             </button>
           </div>

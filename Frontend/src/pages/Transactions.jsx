@@ -1,19 +1,19 @@
-import { useEffect, useState } from 'react';
-import api from '../api/client';
+import { useEffect, useState } from "react";
+import api from "../api/client";
 
-import { categoryOptions } from './Settings';
+import { categoryOptions } from "./Settings";
 
-const paymentMethods = ['Card', 'Cash', 'Bank transfer', 'Direct debit', 'Other'];
+const paymentMethods = ["Card", "Cash", "Bank transfer", "Direct debit", "Other"];
 const suggestedAmounts = [5, 10, 20, 25, 50, 100];
 
 const emptyForm = {
-  amount: '',
-  currency: 'GBP',
-  transaction_type: 'expense',
-  category: '',
-  date: '',
-  payment_method: '',
-  notes: '',
+  amount: "",
+  currency: "GBP",
+  transaction_type: "expense",
+  category: "",
+  date: "",
+  payment_method: "",
+  notes: "",
 };
 
 export default function Transactions({
@@ -28,33 +28,34 @@ export default function Transactions({
 }) {
   const [form, setForm] = useState(emptyForm);
   const [transactions, setTransactions] = useState([]);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [historyCurrency, setHistoryCurrency] = useState(() => {
-    const saved = localStorage.getItem('trackerHistoryCurrency');
-    return currencies.some(([code]) => code === saved) ? saved : 'GBP';
+    const saved = localStorage.getItem("trackerHistoryCurrency");
+    return currencies.some(([code]) => code === saved) ? saved : "GBP";
   });
-  const historyRate = historyCurrency === 'GBP' ? 1 : exchangeRates?.[historyCurrency];
-  const historyMoney = new Intl.NumberFormat('en-GB', {
-    style: 'currency', currency: historyCurrency, currencyDisplay: 'code',
+  const historyRate = historyCurrency === "GBP" ? 1 : exchangeRates?.[historyCurrency];
+  const historyMoney = new Intl.NumberFormat("en-GB", {
+    style: "currency", currency: historyCurrency, currencyDisplay: "code",
   });
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [methodFilter, setMethodFilter] = useState('');
-  const [monthFilter, setMonthFilter] = useState('');
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [methodFilter, setMethodFilter] = useState("");
+  const [monthFilter, setMonthFilter] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(view === 'history');
+  const [loading, setLoading] = useState(view === "history");
 
+  // Fetch all user transactions and abort the request if the view changes mid-flight
   useEffect(() => {
     const controller = new AbortController();
 
-    api.get('/transactions', { signal: controller.signal })
+    api.get("/transactions", { signal: controller.signal })
       .then(({ data }) => {
         if (!controller.signal.aborted) setTransactions(data);
       })
       .catch(() => {
-        if (!controller.signal.aborted && view === 'history') {
-          setError('Could not load transactions.');
+        if (!controller.signal.aborted && view === "history") {
+          setError("Could not load transactions.");
         }
       })
       .finally(() => {
@@ -69,23 +70,24 @@ export default function Transactions({
     setForm(previous => ({ ...previous, [name]: value }));
   }
 
+  // Validate and submit a new transaction to the FastAPI backend
   async function addTransaction(event) {
     event.preventDefault();
-    setError('');
-    setSuccess('');
+    setError("");
+    setSuccess("");
 
     const category = form.category.trim();
     const paymentMethod = form.payment_method.trim();
 
     if (!category || !paymentMethod) {
-      setError('Enter a category and payment method.');
+      setError("Enter a category and payment method.");
       return;
     }
 
     setSaving(true);
 
     try {
-      await api.post('/transactions', {
+      await api.post("/transactions", {
         ...form,
         amount: Number(form.amount),
         category,
@@ -97,18 +99,19 @@ export default function Transactions({
         { category, transactionType: form.transaction_type },
       ]);
       setForm(emptyForm);
-      setSuccess('Transaction added successfully.');
+      setSuccess("Transaction added successfully.");
       onChange();
     } catch (error) {
       const detail = error.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Could not add the transaction.');
+      setError(typeof detail === "string" ? detail : "Could not add the transaction.");
     } finally {
       setSaving(false);
     }
   }
 
+  // Delete a transaction by ID and remove it from local state
   async function deleteTransaction(id) {
-    setError('');
+    setError("");
 
     try {
       await api.delete(`/transactions/${id}`);
@@ -117,39 +120,40 @@ export default function Transactions({
       );
       onChange();
     } catch {
-      setError('Could not delete the transaction.');
+      setError("Could not delete the transaction.");
     }
   }
 
+  // Build unique dropdown options and filter transactions by active search/filter criteria
   const categories = categoryOptions(
     categoryPreferences,
     form.transaction_type,
     transactions.filter(row => row.transactionType === form.transaction_type).map(row => row.category)
   );
   const historyCategories = [...new Set(transactions.map(row => row.category.trim().toLowerCase()))].filter(Boolean).sort();
-  const historyMethods = [...new Set(transactions.map(row => (row.paymentMethod ?? '').trim().toLowerCase()))].filter(Boolean).sort();
+  const historyMethods = [...new Set(transactions.map(row => (row.paymentMethod ?? "").trim().toLowerCase()))].filter(Boolean).sort();
   const historyMonths = [...new Set(transactions.map(row => row.date.slice(0, 7)))].sort().reverse();
 
   const searchText = search.trim().toLowerCase();
   const matching = transactions.filter(transaction => {
     const text = [transaction.category, transaction.paymentMethod, transaction.notes]
-      .join(' ')
+      .join(" ")
       .toLowerCase();
 
     return (!typeFilter || transaction.transactionType === typeFilter)
       && (!categoryFilter || transaction.category.trim().toLowerCase() === categoryFilter)
-      && (!methodFilter || (transaction.paymentMethod ?? '').trim().toLowerCase() === methodFilter)
+      && (!methodFilter || (transaction.paymentMethod ?? "").trim().toLowerCase() === methodFilter)
       && (!monthFilter || transaction.date.slice(0, 7) === monthFilter)
       && text.includes(searchText);
   });
 
   return (
     <section className="panel">
-      <h2>{view === 'add' ? 'Manage Transactions' : 'Transaction history'}</h2>
+      <h2>{view === "add" ? "Manage Transactions" : "Transaction history"}</h2>
       {error && <p className="negative" role="alert">{error}</p>}
       {success && <p className="positive" role="status">{success}</p>}
 
-      {view === 'add' ? (
+      {view === "add" ? (
         <form className="transaction-form" onSubmit={addTransaction}>
           <label>
             Amount
@@ -232,7 +236,7 @@ export default function Transactions({
           </datalist>
 
           <button className="primary" type="submit" disabled={saving}>
-            {saving ? 'Saving…' : 'Add transaction'}
+            {saving ? "Saving…" : "Add transaction"}
           </button>
         </form>
       ) : (
@@ -284,7 +288,7 @@ export default function Transactions({
               History currency
               <select value={historyCurrency} onChange={event => {
                 const code = event.target.value;
-                localStorage.setItem('trackerHistoryCurrency', code);
+                localStorage.setItem("trackerHistoryCurrency", code);
                 setHistoryCurrency(code);
               }}>
                 {currencies.map(([code, label]) => (
@@ -318,15 +322,15 @@ export default function Transactions({
                     <tr key={transaction.transactionID}>
                       <td>{formatDate(transaction.date)}</td>
                       <td>{transaction.category}</td>
-                      <td>{transaction.transactionType === 'income' ? 'Income' : 'Expense'}</td>
+                      <td>{transaction.transactionType === "income" ? "Income" : "Expense"}</td>
                       <td>
-                        {new Intl.NumberFormat('en-GB', {
-                          style: 'currency',
-                          currency: transaction.currency ?? 'GBP',
-                          currencyDisplay: 'code',
+                        {new Intl.NumberFormat("en-GB", {
+                          style: "currency",
+                          currency: transaction.currency ?? "GBP",
+                          currencyDisplay: "code",
                         }).format(transaction.originalAmount ?? transaction.amount)}
                       </td>
-                      <td>{historyRate ? historyMoney.format(transaction.amount * historyRate) : '-'}</td>
+                      <td>{historyRate ? historyMoney.format(transaction.amount * historyRate) : "-"}</td>
                       <td>{transaction.paymentMethod}</td>
                       <td>
                         <button

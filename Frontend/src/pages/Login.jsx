@@ -1,49 +1,49 @@
-import { useState } from 'react';
-import api from '../api/client';
-import './Login.css';
+import { useState } from "react";
+import api from "../api/client";
+import "./Login.css";
 
 export default function Login({ onLoginSuccess }) {
   const [isLoginMode, setIsLoginMode] = useState(true);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [email, setEmail] = useState('');
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
   // Handle both login and registration form submissions
   async function handleSubmit(event) {
     event.preventDefault();
-    setError('');
-    setMessage('');
+    setError("");
+    setMessage("");
 
     try {
       if (isLoginMode) {
-        const response = await api.post('/login', { username, password });
-        localStorage.setItem('token', response.data.access_token);
-        localStorage.setItem('userId', response.data.user_id);
+        const response = await api.post("/login", { username, password });
+        localStorage.setItem("token", response.data.access_token);
+        localStorage.setItem("userId", response.data.user_id);
         onLoginSuccess();
       } else {
-        await api.post('/register', { username, password, email });
-        setMessage('Account created. You can now log in.');
+        await api.post("/register", { username, password, email });
+        setMessage("Account created. You can now log in.");
         setIsLoginMode(true);
-        setPassword('');
+        setPassword("");
       }
     } catch (err) {
       const detail = err.response?.data?.detail;
-      setError(detail || 'Something went wrong. Please try again.');
+      setError(detail || "Something went wrong. Please try again.");
     }
   }
 
   // Switch between login and registration modes and clear old alerts
   function toggleMode() {
     setIsLoginMode(!isLoginMode);
-    setError('');
-    setMessage('');
+    setError("");
+    setMessage("");
   }
 
   return (
     <div className="login-box">
-      <h2>{isLoginMode ? 'Login to Tracker' : 'Create an Account'}</h2>
+      <h2>{isLoginMode ? "Login to Tracker" : "Create an Account"}</h2>
 
       {error && <p className="login-error">{error}</p>}
       {message && <p className="login-message">{message}</p>}
@@ -85,14 +85,14 @@ export default function Login({ onLoginSuccess }) {
         </div>
 
         <button type="submit" className="submit-btn">
-          {isLoginMode ? 'Login' : 'Register'}
+          {isLoginMode ? "Login" : "Register"}
         </button>
       </form>
 
       <p className="toggle-text">
-        {isLoginMode ? "Don't have an account? " : 'Already have an account? '}
+        {isLoginMode ? "Don't have an account? " : "Already have an account? "}
         <button type="button" onClick={toggleMode} className="toggle-btn">
-          {isLoginMode ? 'Register here' : 'Login here'}
+          {isLoginMode ? "Register here" : "Login here"}
         </button>
       </p>
     </div>
