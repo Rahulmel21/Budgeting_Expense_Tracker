@@ -27,13 +27,13 @@ from transaction import create_transaction, remove_transaction, view_transaction
 app = FastAPI()
 
 
-# Create database tables automatically when the server starts
+# Creates the SQLite database tables when the FastAPI server starts up
 @app.on_event("startup")
 def prepare_database():
     init_db()
 
 
-# Allow React frontend to communicate with FastAPI
+# Allows the React frontend to send requests to this backend server
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -43,7 +43,7 @@ app.add_middleware(
 )
 
 
-# Pydantic request models for input validation
+# Pydantic models check that incoming JSON data from the frontend has the right fields and types
 class RegisterRequest(BaseModel):
     username: str
     password: str
@@ -76,7 +76,7 @@ class ReportRequest(BaseModel):
     end_date: str
 
 
-# Extract and validate the integer user ID from the Authorization Bearer header
+# Reads the user ID from the Bearer token header so each user only sees their own data
 def get_current_user_id(authorization: Optional[str] = Header(None)) -> int:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Not authenticated")
@@ -86,8 +86,6 @@ def get_current_user_id(authorization: Optional[str] = Header(None)) -> int:
     except ValueError:
         raise HTTPException(status_code=401, detail="Invalid token")
 
-
-# --- AUTHENTICATION ROUTES ---
 
 @app.post("/register")
 def api_register(data: RegisterRequest):
@@ -105,8 +103,6 @@ def api_login(data: LoginRequest):
     return {"access_token": str(result), "user_id": result}
 
 
-# --- DASHBOARD & TRANSACTION ROUTES ---
-
 @app.get("/dashboard")
 def api_dashboard(authorization: Optional[str] = Header(None)):
     user_id = get_current_user_id(authorization)
@@ -123,7 +119,7 @@ def api_get_transactions(authorization: Optional[str] = Header(None)):
     return view_transactions(user_id)
 
 
-# Cache state and thread lock to prevent simultaneous API calls to Open Exchange Rates
+# Keeps fetched exchange rates in memory and uses a lock so two requests cannot fetch at the same time
 rate_lock = Lock()
 cached_rates = None
 next_rate_attempt = 0
@@ -135,7 +131,7 @@ def get_exchange_rates():
     with rate_lock:
         now = time()
 
-        # Only fetch fresh rates if the cache cooldown timer has expired
+        # Only requests new rates from Open Exchange Rates once the cooldown timer runs out
         if now >= next_rate_attempt:
             app_id = os.getenv("OPEN_EXCHANGE_RATES_APP_ID", "").strip()
 
@@ -157,13 +153,13 @@ def get_exchange_rates():
                         "CHF": float(result["rates"]["CHF"]),
                     }
 
-                    # Ensure the API returned USD-based positive finite numbers
+                    # Checks that the returned rates are valid positive numbers based on USD
                     if result["base"] != "USD" or not all(
                         isfinite(rate) and rate > 0 for rate in usd_rates.values()
                     ):
                         raise ValueError("Invalid exchange rates")
 
-                    # Convert USD-based rates into GBP-based rates (where GBP = 1.0)
+                    # The free API uses USD as its base, so divide by the GBP rate to get GBP = 1.0
                     gbp_rates = {}
                     for code, rate in usd_rates.items():
                         gbp_rates[code] = rate / usd_rates["GBP"]
@@ -172,10 +168,10 @@ def get_exchange_rates():
                         "timestamp": int(result["timestamp"]),
                         "rates": gbp_rates,
                     }
-                    # Cache successful fetches for 1 hour (3600 seconds)
+                    # Saves the rates for 1 hour (3600 seconds) so we do not waste free API calls
                     next_rate_attempt = now + 3600
                 except (OSError, ValueError, KeyError, TypeError):
-                    # Wait 2 minutes (120 seconds) before retrying after a failed fetch
+                    # Waits 2 minutes (120 seconds) before trying again if the request fails
                     next_rate_attempt = now + 120
 
         if cached_rates is None:
@@ -184,7 +180,7 @@ def get_exchange_rates():
                 detail="Exchange rates are unavailable.",
             )
 
-        # Mark rates as stale if they are more than 2 hours (7200 seconds) old
+        # Flags the rates as stale if they are more than 2 hours (7200 seconds) old
         return {
             **cached_rates,
             "stale": now - cached_rates["timestamp"] > 7200,
@@ -209,7 +205,7 @@ def api_add_transaction(
 
     pounds = data.amount
 
-    # Convert foreign currency transactions into GBP using Decimal to avoid float rounding bugs
+    # Converts foreign currency amounts into GBP using Decimal to avoid floating-point rounding errors
     if data.currency != "GBP":
         quote = get_exchange_rates()
 
@@ -245,8 +241,6 @@ def api_delete_transaction(transaction_id: int, authorization: Optional[str] = H
         raise HTTPException(status_code=404, detail=msg)
     return {"message": msg}
 
-
-# --- BUDGET ROUTES ---
 
 @app.get("/budgets")
 def api_get_budgets(authorization: Optional[str] = Header(None)):
@@ -299,8 +293,6 @@ def api_delete_budget(budget_id: int, authorization: Optional[str] = Header(None
     return {"message": msg}
 
 
-# --- REPORT & EXPORT ROUTES ---
-
 @app.post("/reports/summary")
 def api_report_summary(data: ReportRequest, authorization: Optional[str] = Header(None)):
     user_id = get_current_user_id(authorization)
@@ -321,7 +313,7 @@ def api_export_transactions(
     success, msg = export_transactions_to_csv(user_id, data.start_date, data.end_date, filename)
     if not success:
         raise HTTPException(status_code=400, detail=msg)
-    # Delete the temporary CSV file from the server after the response is sent
+    # Deletes the temporary CSV file once the download finishes so old files do not build up
     background_tasks.add_task(os.remove, filename)
     return FileResponse(filename, media_type="text/csv", filename="transaction_report.csv")
 
@@ -337,7 +329,7 @@ def api_export_summary(
     success, msg = export_summary_to_csv(user_id, data.start_date, data.end_date, filename)
     if not success:
         raise HTTPException(status_code=400, detail=msg)
-    # Delete the temporary CSV file from the server after the response is sent
+    # Deletes the temporary CSV file once the download finishes so old files do not build up
     background_tasks.add_task(os.remove, filename)
     return FileResponse(filename, media_type="text/csv", filename="summary_report.csv")
 
@@ -349,7 +341,7 @@ def api_export_pdf(data: ReportRequest, authorization: Optional[str] = Header(No
     if summary is None:
         raise HTTPException(status_code=400, detail=message)
 
-    # Stream the in-memory PDF bytes directly as a downloadable attachment
+    # Sends the generated PDF bytes straight back to the browser as a downloadable file
     return Response(
         content=build_report_pdf(summary),
         media_type="application/pdf",

@@ -10,6 +10,7 @@ export default function Reports({ money = gbp, formatDate }) {
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
 
+  // Sends the chosen date range to the backend and loads the summary preview on screen
   async function generateReport(event) {
     event.preventDefault();
     setError("");
@@ -30,6 +31,7 @@ export default function Reports({ money = gbp, formatDate }) {
     }
   }
 
+  // Requests the PDF or CSV file as a bloband triggers a browser download using a temporary link
   async function downloadReport(endpoint, filename) {
     setError("");
 

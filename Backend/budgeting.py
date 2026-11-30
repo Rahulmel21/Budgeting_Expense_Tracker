@@ -10,6 +10,7 @@ from database import (
 
 
 def validate_budget(category, budget_limit, warning_threshold):
+    # Rejects empty categories, non-positive limits, or invalid warning percentages
     if not category or category.strip() == "":
         return False, "Category cannot be empty."
 
@@ -23,6 +24,7 @@ def validate_budget(category, budget_limit, warning_threshold):
 
 
 def create_budget(user_id, category, budget_limit, warning_threshold=80):
+    # Checks the budget details first before saving them to the database
     valid, message = validate_budget(category, budget_limit, warning_threshold)
     if not valid:
         return False, message
@@ -43,6 +45,7 @@ def view_budget(budget_id, user_id):
 
 
 def edit_budget(budget_id, user_id, budget_limit, warning_threshold=80):
+    # Makes sure the budget exists and belongs to this user before updating it
     budget = get_budget(budget_id, user_id)
     if budget is None:
         return False, "Budget not found."
@@ -68,12 +71,14 @@ def remove_budget(budget_id, user_id):
 
 
 def calculate_monthly_spending(user_id, category, month=None):
+    # Defaults to the current YYYY-MM month if no specific month is passed in
     if month is None:
         month = date.today().strftime("%Y-%m")
 
     transactions = get_transactions(user_id)
     total_spending = 0
 
+    # Sums all expenses for the matching category within the chosen month
     for transaction in transactions:
         if transaction.get("transactionType") != "expense":
             continue
@@ -89,6 +94,7 @@ def calculate_monthly_spending(user_id, category, month=None):
 
 
 def check_budget_status(user_id, budget_id, month=None):
+    # Compares total spending for the month against the budget limit and warning threshold
     budget = get_budget(budget_id, user_id)
     if budget is None:
         return None, "Budget not found."
@@ -101,6 +107,7 @@ def check_budget_status(user_id, budget_id, month=None):
     percentage_used = (spending / budget_limit) * 100 if budget_limit > 0 else 0
     remaining = budget_limit - spending
 
+    # Picks the alert message depending on whether spending passed the warning or full limit
     if spending > budget_limit:
         message = "Alert: You have exceeded your budget."
     elif percentage_used >= warning_threshold:

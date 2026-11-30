@@ -14,6 +14,7 @@ from database import get_transactions
 
 
 def validate_date_range(start_date, end_date):
+    # Checks that both dates follow YYYY-MM-DD and the start date is not after the end date
     try:
         start = datetime.strptime(start_date, "%Y-%m-%d").date()
         end = datetime.strptime(end_date, "%Y-%m-%d").date()
@@ -34,6 +35,7 @@ def get_transactions_by_date(user_id, start_date, end_date):
     transactions = get_transactions(user_id)
     report_transactions = []
 
+    # Uses inclusive comparisons so transactions on the exact start or end date are included
     for transaction in transactions:
         transaction_date = str(transaction.get("date", ""))
         if start_date <= transaction_date <= end_date:
@@ -43,6 +45,7 @@ def get_transactions_by_date(user_id, start_date, end_date):
 
 
 def calculate_report_summary(user_id, start_date, end_date):
+    # Calculates overall totals, monthly totals, and category spending for the selected date range
     transactions, message = get_transactions_by_date(
         user_id, start_date, end_date
     )
@@ -63,6 +66,7 @@ def calculate_report_summary(user_id, start_date, end_date):
         transaction_type = transaction.get("transactionType", "")
         category = transaction.get("category", "General")
 
+        # Groups income and expenses by YYYY-MM month for the monthly comparison table
         month = transaction["date"][:7]
         totals = monthly_summary.setdefault(month, {"income": 0, "expense": 0})
         if transaction_type in totals:
@@ -115,6 +119,7 @@ def export_transactions_to_csv(
     ]
 
     try:
+        # Uses utf-8-sig so Excel opens the CSV with pound signs and special characters intact
         with open(
             filename,
             "w",
@@ -137,6 +142,7 @@ def export_transactions_to_csv(
 
 
 def export_summary_to_csv(user_id, start_date, end_date, filename="summary_report.csv"):
+    # Writes the calculated totals and category breakdown into a clean CSV summary
     summary, message = calculate_report_summary(user_id, start_date, end_date)
     if summary is None:
         return False, message
@@ -160,12 +166,11 @@ def export_summary_to_csv(user_id, start_date, end_date, filename="summary_repor
         return False, "Could not create the summary report."
 
 
-# Helper used when sorting category tuples from highest to lowest spend
 def _category_amount(item):
     return item[1]
 
 
-# Build a styled ReportLab table with a shaded header row and bottom borders
+# Creates a ReportLab table with a shaded header row and light horizontal dividers
 def _create_styled_table(rows, col_widths):
     table = Table(rows, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
     table.setStyle(TableStyle([
@@ -178,7 +183,7 @@ def _create_styled_table(rows, col_widths):
     return table
 
 
-# Draw a horizontal bar scaled relative to the highest monthly total
+# Draws a horizontal bar scaled against the largest monthly value so months can be compared visually
 def _create_bar(amount, max_amount, hex_colour):
     drawing = Drawing(100, 10)
     if amount > 0:
@@ -193,13 +198,13 @@ def _create_bar(amount, max_amount, hex_colour):
 
 
 def build_report_pdf(summary):
-    # Create an in-memory buffer so the PDF bytes can be returned directly without saving a temp file
+    # Builds the PDF in memory using BytesIO so it can be downloaded directly without saving a file on disk
     pdf_buffer = BytesIO()
     document = SimpleDocTemplate(pdf_buffer, pagesize=A4, title="Budget report")
     styles = getSampleStyleSheet()
     palette = ["#315c9b", "#007e69", "#b05026", "#6842a1", "#a72c61", "#506726"]
 
-    # Add the report title, date range, and overall totals table
+    # Adds the heading, selected date range, and main summary totals table
     story = [
         Paragraph("Budget report", styles["Title"]),
         Paragraph(f'{summary["start_date"]} to {summary["end_date"]} | GBP', styles["Normal"]),
@@ -216,7 +221,7 @@ def build_report_pdf(summary):
         Paragraph("Spending by category", styles["Heading2"]),
     ]
 
-    # Sort categories from highest spending to lowest
+    # Sorts categories from highest spending to lowest so the biggest costs appear first
     categories = sorted(
         summary["category_summary"].items(),
         key=_category_amount,
@@ -229,7 +234,7 @@ def build_report_pdf(summary):
             if amount > 0:
                 pie_data.append(amount)
 
-        # Build the donut chart if there are positive expenses
+        # Draws a doughnut chart showing each category's share of total spending
         chart_drawing = None
         pie_chart = None
         if pie_data:
@@ -243,7 +248,6 @@ def build_report_pdf(summary):
             pie_chart.innerRadiusFraction = 0.55
             chart_drawing.add(pie_chart)
 
-        # Build the category breakdown table with matching colour swatches
         category_rows = [["", "Category", "Amount (GBP)", "Share"]]
         total_expenses = summary["total_expenses"]
 
@@ -252,6 +256,7 @@ def build_report_pdf(summary):
             if pie_chart is not None and amount > 0:
                 pie_chart.slices[index].fillColor = colors.HexColor(colour)
 
+            # Adds a small coloured square next to each category to act as a chart legend
             swatch = Drawing(10, 10)
             swatch.add(Rect(0, 0, 9, 9, fillColor=colors.HexColor(colour), strokeColor=None))
 
@@ -260,7 +265,7 @@ def build_report_pdf(summary):
             else:
                 share_text = "0%"
 
-            # Escape category names so characters like '&' or '<' do not break Paragraph XML parsing
+            # Escapes special characters like & or < so ReportLab does not crash when parsing the text
             category_rows.append([
                 swatch,
                 Paragraph(escape(name), styles["Normal"]),
@@ -274,12 +279,12 @@ def build_report_pdf(summary):
     else:
         story.append(Paragraph("No expenses in this period.", styles["Normal"]))
 
-    # Build the monthly income vs. expenses comparison table
+    # Builds the monthly income and expenses breakdown table with scaled visual bars
     story.append(Paragraph("Monthly income and expenses", styles["Heading2"]))
     months = summary["monthly_summary"]
 
     if months:
-        # Find the largest monthly figure to scale the visual bars proportionally
+        # Finds the highest monthly figure so all horizontal bars scale relative to it
         max_monthly = 1
         for totals in months.values():
             if totals["income"] > max_monthly:
@@ -300,6 +305,5 @@ def build_report_pdf(summary):
     else:
         story.append(Paragraph("No transactions in this period.", styles["Normal"]))
 
-    # Render all elements into the PDF buffer and return raw bytes
     document.build(story)
     return pdf_buffer.getvalue()

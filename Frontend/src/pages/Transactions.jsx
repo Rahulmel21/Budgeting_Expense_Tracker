@@ -45,7 +45,7 @@ export default function Transactions({
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(view === "history");
 
-  // Fetch all user transactions and abort the request if the view changes mid-flight
+  // Loads the user's saved transactions when the view opens and cancels the request if they switch pages early
   useEffect(() => {
     const controller = new AbortController();
 
@@ -70,7 +70,7 @@ export default function Transactions({
     setForm(previous => ({ ...previous, [name]: value }));
   }
 
-  // Validate and submit a new transaction to the FastAPI backend
+  // Checks the inputs, sends the new transaction to the backend, and updates the dashboard totals
   async function addTransaction(event) {
     event.preventDefault();
     setError("");
@@ -109,7 +109,7 @@ export default function Transactions({
     }
   }
 
-  // Delete a transaction by ID and remove it from local state
+  // Deletes the chosen transaction from the database and removes it from the list on screen
   async function deleteTransaction(id) {
     setError("");
 
@@ -124,7 +124,7 @@ export default function Transactions({
     }
   }
 
-  // Build unique dropdown options and filter transactions by active search/filter criteria
+  // Collects unique categories, payment methods, and months from the user's transactions for the filter dropdowns
   const categories = categoryOptions(
     categoryPreferences,
     form.transaction_type,
@@ -134,6 +134,7 @@ export default function Transactions({
   const historyMethods = [...new Set(transactions.map(row => (row.paymentMethod ?? "").trim().toLowerCase()))].filter(Boolean).sort();
   const historyMonths = [...new Set(transactions.map(row => row.date.slice(0, 7)))].sort().reverse();
 
+  // Filters the loaded transactions in memory by type, category, payment method, month, and search text
   const searchText = search.trim().toLowerCase();
   const matching = transactions.filter(transaction => {
     const text = [transaction.category, transaction.paymentMethod, transaction.notes]

@@ -19,6 +19,7 @@ export default function Budgets({ money = defaultMoney, categoryPreferences }) {
 
   const categories = categoryOptions(categoryPreferences, "expense", customCategories);
 
+  // Gets all saved budgets and checks each one's spending status so the progress bars stay up to date
   async function loadBudgets() {
     try {
       const { data } = await api.get("/budgets");
@@ -48,6 +49,7 @@ export default function Budgets({ money = defaultMoney, categoryPreferences }) {
       .catch(() => {});
   }, []);
 
+  // Creates a new budget or updates the warning threshold on an existing one
   async function saveBudget(event, budget) {
     event.preventDefault();
     setError("");
@@ -90,6 +92,7 @@ export default function Budgets({ money = defaultMoney, categoryPreferences }) {
     }
   }
 
+  // Deletes a budget by ID and reloads the list on screen
   async function removeBudget(id) {
     setError("");
     setMessage("");

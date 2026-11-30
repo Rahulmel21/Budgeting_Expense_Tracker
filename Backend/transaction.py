@@ -1,6 +1,5 @@
-# transactions.py
+# transaction.py
 
-# Import transaction functions from database.py
 from database import add_transaction
 from database import get_transactions
 from database import get_transaction
@@ -9,45 +8,32 @@ from database import delete_transaction
 from database import search_transactions
 
 
-# --------------------------------------------------
-# FUNCTION 1: Validate Transaction
-# --------------------------------------------------
-
-def validate_transaction(amount, transaction_type, category,
-                         date, payment_method, notes=""):
-
-    # Check whether amount is positive
+def validate_transaction(amount, transaction_type, category, date, payment_method, notes=""):
+    # Rejects zero or negative values so dashboard totals and budgets stay accurate
     if amount <= 0:
         return False, "Amount must be greater than zero."
 
-    # Check transaction type
     if transaction_type not in ["income", "expense"]:
         return False, "Type must be income or expense."
 
-    # Check category
+    # Strips whitespace so spaces alone cannot count as a valid field
     if category.strip() == "":
         return False, "Category cannot be empty."
 
-    # Check date
     if date.strip() == "":
         return False, "Date cannot be empty."
 
-    # Check payment method
     if payment_method.strip() == "":
         return False, "Payment method cannot be empty."
 
-    # All validation checks passed
     return True, "Transaction is valid."
 
-
-# --------------------------------------------------
-# FUNCTION 2: Add Transaction
-# --------------------------------------------------
 
 def create_transaction(
     user_id, amount, transaction_type, category, date, payment_method,
     notes="", *, currency="GBP", original_amount=None,
 ):
+    # Checks the transaction details first before saving anything to the database
     valid, message = validate_transaction(
         amount, transaction_type, category, date, payment_method, notes
     )
@@ -55,6 +41,7 @@ def create_transaction(
     if not valid:
         return False, message
 
+    # Saves both the GBP amount and the original currency details in the database
     transaction_id = add_transaction(
         user_id, amount, transaction_type, category, date,
         payment_method, notes, currency, original_amount,
@@ -65,31 +52,19 @@ def create_transaction(
 
     return True, "Transaction added successfully."
 
-def view_transactions(user_id):
 
-    # Retrieve transactions belonging to this user
+def view_transactions(user_id):
     return get_transactions(user_id)
 
 
-# --------------------------------------------------
-# FUNCTION 4: View One Transaction
-# --------------------------------------------------
-
 def view_transaction(transaction_id, user_id):
-
-    # Retrieve one transaction belonging to this user
     return get_transaction(transaction_id, user_id)
 
-
-# --------------------------------------------------
-# FUNCTION 5: Edit Transaction
-# --------------------------------------------------
 
 def edit_transaction(transaction_id, user_id,
                      amount, transaction_type,
                      category, date, payment_method, notes=""):
-
-    # Check the new transaction details
+    # Runs the same validation checks on the edited details before updating the record
     valid, message = validate_transaction(
         amount, transaction_type, category,
         date, payment_method, notes
@@ -98,7 +73,6 @@ def edit_transaction(transaction_id, user_id,
     if not valid:
         return False, message
 
-    # Update the transaction in the database
     result = update_transaction(
         transaction_id, user_id, amount,
         transaction_type, category, date,
@@ -111,13 +85,8 @@ def edit_transaction(transaction_id, user_id,
     return False, "Transaction not found or update failed."
 
 
-# --------------------------------------------------
-# FUNCTION 6: Delete Transaction
-# --------------------------------------------------
-
 def remove_transaction(transaction_id, user_id):
-
-    # Delete only the specified user's transaction
+    # Passes user_id as well so a user can only delete their own transactions
     result = delete_transaction(transaction_id, user_id)
 
     if result:
@@ -126,62 +95,42 @@ def remove_transaction(transaction_id, user_id):
     return False, "Transaction not found or deletion failed."
 
 
-# --------------------------------------------------
-# FUNCTION 7: Search Transactions
-# --------------------------------------------------
-
 def search_user_transactions(user_id, keyword):
-
-    # Check whether the search keyword is empty
     if keyword.strip() == "":
         return [], "Please enter a search keyword."
 
-    # Search the database
     results = search_transactions(user_id, keyword)
 
     return results, "Search completed successfully."
 
-
-# --------------------------------------------------
-# FUNCTION 8: Filter Transactions
-# --------------------------------------------------
 
 def filter_transactions(user_id,
                         transaction_type=None,
                         category=None,
                         start_date=None,
                         end_date=None):
-
-    # Get all transactions belonging to the user
     transactions = get_transactions(user_id)
-
-    # Create an empty list for matching transactions
     filtered_transactions = []
 
-    # Examine each transaction
+    # Loops through the user's transactions and skips any that do not match the selected filters
     for transaction in transactions:
-
-        # Filter by income or expense
         if transaction_type is not None:
             if transaction["transactionType"] != transaction_type:
                 continue
 
-        # Filter by category
         if category is not None:
             if transaction["category"] != category:
                 continue
 
-        # Filter by starting date
+        # Inclusive date checks so transactions on the exact start or end date are kept
         if start_date is not None:
             if transaction["date"] < start_date:
                 continue
 
-        # Filter by ending date
         if end_date is not None:
             if transaction["date"] > end_date:
                 continue
 
-        # Add matching transaction to the result
         filtered_transactions.append(transaction)
 
     return filtered_transactions

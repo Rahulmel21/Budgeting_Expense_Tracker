@@ -15,6 +15,7 @@ const currencies = [
   ["CHF", "CHF — Swiss franc"],
 ];
 
+// Stores all translated text labels for English, Spanish, and French
 const labels = {
   en: {
     title: "Budgeting & Expense Tracker",
@@ -132,6 +133,7 @@ const labels = {
   },
 };
 
+// Turns a Date object into a YYYY-MM string so transactions can be matched by month
 function monthKey(date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   return `${date.getFullYear()}-${month}`;
@@ -142,6 +144,7 @@ function monthDate(month, monthsBack = 0) {
   return new Date(year, monthNumber - 1 - monthsBack, 1);
 }
 
+// Calculates total income, total expenses, balance, and spending per category for one month
 function summariseMonth(transactions, month, lastDay = 31) {
   let income = 0;
   let expenses = 0;
@@ -150,11 +153,12 @@ function summariseMonth(transactions, month, lastDay = 31) {
   for (const transaction of transactions) {
     const date = transaction.date;
 
+    // Skips transactions from other months or past the day limit when comparing month-to-date
     if (!date.startsWith(`${month}-`) || Number(date.slice(8, 10)) > lastDay) {
       continue;
     }
 
-    // Add amounts in hundredths to avoid rounding errors while summing.
+    // Converts amounts into pence before adding so decimal rounding errors do not build up
     const amount = Math.round(Number(transaction.amount) * 100);
 
     if (transaction.transactionType === "income") {
@@ -178,6 +182,7 @@ const chartColours = [
   "#fb923c", "#22d3ee", "#f87171", "#a3e635",
 ];
 
+// Draws a doughnut chart using CSS conic-gradient so no external chart library is needed
 function CategoryChart({ categories, total, money }) {
   let end = 0;
 
@@ -237,6 +242,7 @@ export default function App() {
   const [selectedMonth, setSelectedMonth] = useState(() => monthKey(new Date()));
   const [dashboardError, setDashboardError] = useState(false);
 
+  // Loads saved user preferences from localStorage so theme, language, and currency stay after a refresh
   const [theme, setTheme] = useState(
     () => localStorage.getItem("trackerTheme") === "light" ? "light" : "dark"
   );
@@ -266,6 +272,7 @@ export default function App() {
   const text = labels[language];
   const rate = currency === "GBP" ? 1 : exchangeQuote?.rates?.[currency];
 
+  // Formats GBP amounts into whichever display currency and language the user picked
   const formatter = new Intl.NumberFormat(
     { en: "en-GB", es: "es-ES", fr: "fr-FR" }[language],
     { style: "currency", currency: rate ? currency : "GBP" }
@@ -292,6 +299,7 @@ export default function App() {
     localStorage.setItem("trackerCurrency", currency);
   }, [currency]);
 
+  // Fetches live exchange rates when logged in and refreshes them every 5 minutes
   useEffect(() => {
     if (!isAuthenticated) return;
 
@@ -318,6 +326,7 @@ export default function App() {
     };
   }, [isAuthenticated]);
 
+  // Clears the saved login session and resets all app state back to the login screen
   function handleLogout() {
     localStorage.removeItem("token");
     localStorage.removeItem("userId");
@@ -330,6 +339,7 @@ export default function App() {
     setDashboardError(false);
   }
 
+  // Loads all transactions from the backend so the dashboard totals and charts stay up to date
   async function fetchDashboard() {
     const token = localStorage.getItem("token");
 
@@ -371,6 +381,7 @@ export default function App() {
     }} />;
   }
 
+  // Works out current month figures, previous month comparison, and the 12-month spending trend
   const today = new Date();
   const currentMonth = monthKey(today);
   const isCurrentMonth = selectedMonth === currentMonth;
@@ -400,7 +411,8 @@ export default function App() {
         };
       })
     : [];
-  
+
+  // Estimates total spending for the rest of the current month based on the daily average so far
   const daysInMonth = new Date(
     today.getFullYear(),
     today.getMonth() + 1,

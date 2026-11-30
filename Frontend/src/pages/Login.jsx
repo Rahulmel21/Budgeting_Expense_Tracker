@@ -10,7 +10,7 @@ export default function Login({ onLoginSuccess }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  // Handle both login and registration form submissions
+  // Sends the login or registration details to the backend and saves the token if login works
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
@@ -34,7 +34,7 @@ export default function Login({ onLoginSuccess }) {
     }
   }
 
-  // Switch between login and registration modes and clear old alerts
+  // Switches the form between login and creating an account
   function toggleMode() {
     setIsLoginMode(!isLoginMode);
     setError("");
